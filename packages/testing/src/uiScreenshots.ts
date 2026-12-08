@@ -829,22 +829,24 @@ async function prepareVariantBuilder(page: Page) {
     })
     .waitFor({ state: "attached" });
   await builder.getByText("Equivalent game:").waitFor();
-  // The menu of a deck card, which makes its suit dark, reversed, or inverted. The deck comes
-  // before the suit buttons of the same name.
-  await builder
-    .getByRole("button", {
-      name: "Rainbow",
-      exact: true,
-    })
-    .first()
-    .click();
-  // The menu is in the site's tooltip, outside of the builder.
-  await page
-    .getByRole("button", {
-      name: "Move right",
-      exact: true,
-    })
-    .click();
+  // Drag Rainbow past Black. This also checks that a drag does not open the card's menu.
+  const rainbow = builder.locator('[data-deck-index="1"]');
+  const black = builder.locator('[data-deck-index="2"]');
+  await rainbow.scrollIntoViewIfNeeded();
+  const from = await rainbow.boundingBox();
+  const to = await black.boundingBox();
+  if (from === null || to === null) {
+    throw new Error("The deck cards are not on the screen.");
+  }
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+    steps: DRAG_STEPS,
+  });
+  await page.mouse.up();
+  if (await page.getByRole("dialog").isVisible()) {
+    throw new Error("Dragging a deck card opened its menu.");
+  }
   await page
     .locator("#create-game-variant-dropdown1")
     .locator("option", {

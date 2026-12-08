@@ -294,9 +294,10 @@ remaining.)
   curated variants" opens a menu of variants that players know to be fun.
 - The sliders button beside the dropdown opens the variant builder, where you
   can make your own variant.
-- The builder lets you select each suit and move it left or right from its card
-  menu. Each ordered recipe has its own variant and scores. A reordered deck has
-  its recipe in brackets after its name, such as `No Variant [y-r-g-b-p]`.
+- The builder lets you select each suit, drag cards to reorder them, or move
+  them left or right from their card menus. Each ordered recipe has its own
+  variant and scores. A reordered deck has its recipe in brackets after its
+  name, such as `No Variant [y-r-g-b-p]`.
 - The builder can suggest a recipe that plays the same game. Its "Apply" button
   changes your selection to that recipe. Creating a game keeps your selection.
 

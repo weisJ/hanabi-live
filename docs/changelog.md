@@ -20,6 +20,9 @@ of the repository.
 - The variant builder now lets you select and reorder suits. Each ordered recipe
   has its own variant; gameplay-equivalent suggestions are optional.
 
+- Cards in the variant builder can now be dragged to reorder them. Their menus
+  have larger move buttons with arrows.
+
 ## December 7th, 2026
 
 - The "Best scores" tab of a profile shows the number of games under each score.

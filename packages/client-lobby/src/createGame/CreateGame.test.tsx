@@ -389,6 +389,63 @@ describe("CreateGame", () => {
     );
   });
 
+  test.each(["mouse", "touch"])(
+    "reorders cards with a %s pointer and cancels an unfinished drag",
+    (pointerType) => {
+      showPage();
+      fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
+      const cards = [
+        ...document.querySelectorAll<HTMLButtonElement>("[data-deck-index]"),
+      ];
+      const red = cards[0]!;
+      Object.defineProperty(red, "setPointerCapture", { value: vi.fn() });
+      for (const [index, card] of cards.entries()) {
+        vi.spyOn(card.parentElement!, "getBoundingClientRect").mockReturnValue(
+          new DOMRect(index * 44, 0, 40, 60),
+        );
+      }
+      function pointer(type: string, clientX: number) {
+        fireEvent(
+          red,
+          Object.assign(
+            new MouseEvent(type, {
+              bubbles: true,
+              clientX,
+              clientY: 20,
+              button: 0,
+            }),
+            {
+              pointerId: 1,
+              isPrimary: true,
+              pointerType,
+            },
+          ),
+        );
+      }
+      pointer("pointerdown", 20);
+      pointer("pointermove", 150);
+      // The recipe changes only after the drop.
+      expect(
+        store.getState().session.settings.createTable.options.variantRecipe,
+      ).toBe(DEFAULT_VARIANT_RECIPE);
+      pointer("pointercancel", 150);
+      expect(
+        store.getState().session.settings.createTable.options.variantRecipe,
+      ).toBe(DEFAULT_VARIANT_RECIPE);
+      pointer("pointerdown", 20);
+      pointer("pointermove", 150);
+      pointer("pointerup", 150);
+      fireEvent.click(red, { detail: 1 });
+      expect(
+        store.getState().session.settings.createTable.options.variantRecipe,
+      ).toBe("y-g-b-r-p");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      // Keyboard activation still opens the menu after a drag.
+      fireEvent.click(red, { detail: 0 });
+      expect(screen.getByRole("dialog")).toBeDefined();
+    },
+  );
+
   test("normalizes the recipe only when the player applies the suggestion", () => {
     showPage();
     fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
