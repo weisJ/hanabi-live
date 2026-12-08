@@ -84,8 +84,7 @@ pub(super) struct Selection {
 /// The query parameter that finds games by part of their variant's name, ignoring case.
 const VARIANT_FILTER: &str = "filter[variant]";
 
-/// The query parameter that finds the games of the variant with a recipe, or with the same suits in
-/// another order.
+/// The query parameter that finds games with this exact ordered recipe.
 const RECIPE_FILTER: &str = "filter[recipe]";
 
 /// The query parameter that finds games by parts of their players' names, ignoring case. Commas
@@ -319,7 +318,9 @@ pub(super) async fn list(
         let pattern = text_filter(q, VARIANT_FILTER)?.map(contains_pattern);
         let recipe = text_filter(q, RECIPE_FILTER)?
             .map(|recipe| {
-                hanabi_engine::canonical_recipe(recipe)
+                recipe
+                    .parse::<hanabi_protocol::Recipe>()
+                    .map(|parsed| parsed.to_string())
                     .map_err(|error| HttpError::bad(format!("{error:#}")))
             })
             .transpose()?;

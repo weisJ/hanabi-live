@@ -17,6 +17,8 @@ of the repository.
   and Funnels, unless the variant has Empty Clues.
 - The game counts of the "Best scores" tab now include the games that ended
   early, such as terminated games and strikeouts.
+- The variant builder now lets you select and reorder suits. Each ordered recipe
+  has its own variant; gameplay-equivalent suggestions are optional.
 
 ## December 7th, 2026
 

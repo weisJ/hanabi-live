@@ -52,7 +52,6 @@ import {
   getAbundantDescription,
   getChangeBlockReason,
   getChoice,
-  getChosenSuitIds,
   getChosenVersion,
   getCriticalDescription,
   getCriticalRankBlockReason,
@@ -63,8 +62,6 @@ import {
   getIncompleteReason,
   getInvertedIds,
   getMissingSuits,
-  getNumSuits,
-  getNumSuitsBlockReason,
   getOtherVersion,
   getParts,
   getRecipe,
@@ -82,10 +79,10 @@ import {
   getUselessReverseReason,
   INVERTED_DESCRIPTION,
   isDark,
+  moveSuit,
   REVERSED_DESCRIPTION,
   SCARCE_ICON,
   SCARCE_ONES_DESCRIPTION,
-  setNumSuits,
   setRankRule,
   toggleAbundantRank,
   toggleCriticalRank,
@@ -126,11 +123,6 @@ const COLORED_SUIT_GROUPS = [
   readonly group: SuitGroup;
   readonly label: string;
 }>;
-
-/** The numbers of suits that a player can pick, from 1 to the most that a deck has. */
-const NUM_SUITS_OPTIONS: readonly number[] = VALID_SUIT_INDEXES.map(
-  (suitIndex) => suitIndex + 1,
-);
 
 export function VariantBuilder({
   onChange,
@@ -191,7 +183,7 @@ export function VariantBuilder({
   /** The chip of a suit, which adds the suit to the deck, or removes it. */
   function suitChip(part: SuitPart) {
     const { id, suit } = part;
-    const pressed = getChosenVersion(choice, id) !== undefined;
+    const pressed = deckIds.includes(id);
     const next = toggleSuit(choice, id);
     return (
       <Chip
@@ -229,6 +221,9 @@ export function VariantBuilder({
           onRemove: (id) => {
             choose(toggleSuit(choice, id));
           },
+          onMove: (id, direction) => {
+            choose(moveSuit(choice, id, direction));
+          },
           getDarkBlockReason: (id) =>
             getSmallDeckBlockReason(choice, toggleDark(choice, id)),
           getUselessInvertReason: (id) => getUselessInvertReason(choice, id),
@@ -236,7 +231,7 @@ export function VariantBuilder({
           getRemoveBlockReason: (id) =>
             getChangeBlockReason(choice, toggleSuit(choice, id)),
         }}
-        chosen={getChosenSuitIds(choice)}
+        chosen={deckIds}
         ids={deckIds}
         incompleteReason={incompleteReason}
         inverted={getInvertedIds(choice)}
@@ -266,20 +261,8 @@ export function VariantBuilder({
       />
 
       <PartSection heading="Suits">
-        <PartRow label="Total suits">
-          {NUM_SUITS_OPTIONS.map((numSuits) => (
-            <Chip
-              disabledReason={getNumSuitsBlockReason(choice, numSuits)}
-              enabled
-              key={numSuits}
-              label={numSuits.toString()}
-              name={`${numSuits} ${numSuits === 1 ? "suit" : "suits"}`}
-              onClick={() => {
-                choose(setNumSuits(choice, numSuits));
-              }}
-              pressed={numSuits === getNumSuits(choice)}
-            />
-          ))}
+        <PartRow label="Normal">
+          {parts.suits.filter(({ group }) => group === "normal").map(suitChip)}
         </PartRow>
         <PartRow label="Special">
           {parts.suits.filter(({ group }) => group === "special").map(suitChip)}
@@ -666,6 +649,7 @@ interface DeckActions {
   readonly onToggleInverted: (id: string) => void;
   readonly onToggleReversed: (id: string) => void;
   readonly onRemove: (id: string) => void;
+  readonly onMove: (id: string, direction: -1 | 1) => void;
   /** Why a suit cannot become dark or light, if it cannot. */
   readonly getDarkBlockReason: (id: string) => string | undefined;
   /** Why a suit cannot leave the deck, if it cannot. */
@@ -715,7 +699,7 @@ function Deck({
   readonly reversed: ReadonlySet<string>;
   /** The rule that stops a suit from being reversed, such as "Up or Down". */
   readonly reverseBlocker: RecipeFlag | undefined;
-  /** The name of the variant that a table with this deck gets, when it is another variant. */
+  /** The name of the optional gameplay-equivalent suggestion. */
   readonly tableVariantName: string | undefined;
   readonly variant: Variant;
 }) {
@@ -782,22 +766,20 @@ function Deck({
           <figcaption className="tw:flex tw:max-w-full tw:flex-col tw:gap-[0.15em]">
             <NameField
               copyName={
-                incompleteReason === undefined
-                  ? (tableVariantName ?? variant.name)
-                  : undefined
+                incompleteReason === undefined ? variant.name : undefined
               }
               name={variant.name}
               onRecipe={onRecipe}
-              replaced={tableVariantName !== undefined}
+              replaced={false}
             />
             {tableVariantName !== undefined && (
               <span className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-[0.6em] tw:gap-y-[0.3em] tw:text-[0.9em] tw:text-text-label">
                 <span
                   ref={tooltipRef(
-                    `This deck plays the same game as ${tableVariantName}, with other suits. A table with this deck gets ${tableVariantName}, so that the players of the same game share their scores.`,
+                    `This deck plays the same game as ${tableVariantName}, with other suits. Apply this suggestion only if you want to change your selected recipe.`,
                   )}
                 >
-                  Plays as:{" "}
+                  Equivalent game:{" "}
                   <span className="tw:font-bold tw:text-text">
                     {tableVariantName}
                   </span>
@@ -825,7 +807,7 @@ function Deck({
             )}
           </figcaption>
           <p className="tw:m-0 tw:text-[0.9em] tw:text-text-label">
-            Click a card to make it dark, reversed, or inverted.
+            Click a card to reorder it or make it dark, reversed, or inverted.
           </p>
         </div>
         <ResetButton onReset={onReset} />
@@ -1153,6 +1135,8 @@ function DeckCard({
       {createPortal(
         <SuitMenu
           actions={actions}
+          canMoveLeft={suitIndex > 0}
+          canMoveRight={suitIndex < variant.suits.length - 1}
           id={id}
           inverted={inverted}
           name={name}
@@ -1172,6 +1156,8 @@ function DeckCard({
  */
 function SuitMenu({
   actions,
+  canMoveLeft,
+  canMoveRight,
   id,
   inverted,
   name,
@@ -1181,6 +1167,8 @@ function SuitMenu({
   reversed,
 }: {
   readonly actions: DeckActions;
+  readonly canMoveLeft: boolean;
+  readonly canMoveRight: boolean;
   readonly id: string;
   readonly inverted: boolean;
   readonly name: string;
@@ -1229,6 +1217,22 @@ function SuitMenu({
           actions.onToggleDark(id);
         }}
       />
+      <div className="tw:flex tw:gap-[1em]">
+        {([-1, 1] as const).map((direction) => (
+          <button
+            className="tw:cursor-pointer tw:border-none tw:bg-transparent tw:p-0 tw:text-inherit tw:underline tw:disabled:cursor-not-allowed tw:disabled:opacity-40"
+            disabled={direction === -1 ? !canMoveLeft : !canMoveRight}
+            key={direction}
+            onClick={() => {
+              onClose(false);
+              actions.onMove(id, direction);
+            }}
+            type="button"
+          >
+            Move {direction === -1 ? "left" : "right"}
+          </button>
+        ))}
+      </div>
       <MenuCheckbox
         checked={reversed}
         disabledReason={
@@ -1494,9 +1498,8 @@ function Chip({
 }
 
 /**
- * The variant that a new table with this recipe gets, which the server finds (see the
- * `tableVariant` request), when it is another variant than `name`. It is undefined until the server
- * answers for this recipe.
+ * The optional equivalent recipe that the server suggests (see the `tableVariant` request), when it
+ * differs from this recipe and name. It is undefined until the server answers for this recipe.
  */
 function useTableVariant(
   recipe: string | undefined,
@@ -1537,7 +1540,7 @@ function useTableVariant(
   if (recipe === undefined || found?.recipe !== recipe) {
     return undefined;
   }
-  // A recipe in another order, or another name for the same recipe, is the same variant.
+  // Only applying the suggestion changes the selected recipe.
   const { variant } = found;
   return variant.recipe === recipe || variant.name === name
     ? undefined
