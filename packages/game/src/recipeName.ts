@@ -17,6 +17,8 @@ import {
   UNKNOWN_SUIT_ID,
   USUAL_SUITS,
 } from "./generated/protocol.ts";
+import type { SuitJson } from "./interfaces/SuitJson.ts";
+import suitsJson from "./json/suits.json" with { type: "json" };
 import type {
   RankModifier,
   RecipeFlag,
@@ -101,6 +103,41 @@ const RANK_WORDS = ["Ones", "Twos", "Threes", "Fours", "Fives"] as const;
 /** The name of the rules that together blind both kinds of clue. */
 const TOTALLY_BLIND = "Totally Blind";
 
+function canonicalSuitOrder(
+  suits: readonly RecipeSuit[],
+): readonly RecipeSuit[] {
+  const entries = suitsJson as readonly SuitJson[];
+  function key(suit: RecipeSuit): readonly [number, number] {
+    const index = entries.findIndex(({ id }) => id === suit.id);
+    const entry = entries[index];
+    if (entry === undefined) {
+      throw new Error(`There is no suit with the ID "${suit.id}".`);
+    }
+    let group = entry.clueColors === undefined ? 0 : 1;
+    if (suit.flags.includes("dark")) {
+      group = 3;
+    } else if (
+      entry.oneOfEach
+      || entry.allClueColors
+      || entry.noClueColors
+      || entry.allClueRanks
+      || entry.noClueRanks
+      || entry.prism
+      || entry.inverted
+    ) {
+      group = 2;
+    }
+    return [group, index];
+  }
+  const ordered = [...suits];
+  ordered.sort((a, b) => {
+    const [groupA, indexA] = key(a);
+    const [groupB, indexB] = key(b);
+    return groupA === groupB ? indexA - indexB : groupA - groupB;
+  });
+  return ordered;
+}
+
 export function getRankWord(rank: number): string {
   return RANK_WORDS[rank - 1] ?? `${rank}s`;
 }
@@ -133,6 +170,14 @@ function inSet(suit: RecipeSuit): boolean {
  * recipe is "No Variant".
  */
 export function getRecipeName(recipe: string): string {
+  const parsed = parseRecipe(recipe);
+  const canonical = formatRecipe({
+    ...parsed,
+    suits: canonicalSuitOrder(parsed.suits),
+  });
+  if (canonical !== recipe) {
+    return `${getRecipeName(canonical)} [${recipe}]`;
+  }
   if (recipe === DEFAULT_VARIANT_RECIPE) {
     return DEFAULT_VARIANT_NAME;
   }
@@ -141,7 +186,7 @@ export function getRecipeName(recipe: string): string {
     return mixName;
   }
 
-  const { suits, ranks, flags } = parseRecipe(recipe);
+  const { suits, ranks, flags } = parsed;
   const rankNames: string[] = [];
   for (const { rank, code } of ranks) {
     const word = getRankWord(rank);
@@ -441,7 +486,10 @@ function getNamedDeck(
         : [suit],
     );
   }
-  return suits.length === numSuits ? suits : undefined;
+  return suits.length === numSuits
+    && new Set(suits.map(({ id }) => id)).size === suits.length
+    ? suits
+    : undefined;
 }
 
 /**
@@ -453,6 +501,24 @@ function getNamedDeck(
  */
 export function getNameRecipe(name: string): string | undefined {
   const text = name.trim().toLowerCase();
+  const ordered = /^(?<name>.+) \[(?<recipe>[-.0-9_a-z]+)\]$/u.exec(
+    text,
+  )?.groups;
+  if (ordered !== undefined) {
+    const { recipe } = ordered;
+    if (recipe === undefined) {
+      return undefined;
+    }
+    try {
+      const { suits } = parseRecipe(recipe);
+      if (new Set(suits.map(({ id }) => id)).size !== suits.length) {
+        return undefined;
+      }
+      return getRecipeName(recipe).toLowerCase() === text ? recipe : undefined;
+    } catch {
+      return undefined;
+    }
+  }
   if (text === DEFAULT_VARIANT_NAME.toLowerCase()) {
     return DEFAULT_VARIANT_RECIPE;
   }

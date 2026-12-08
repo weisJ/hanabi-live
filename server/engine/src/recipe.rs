@@ -413,13 +413,57 @@ impl Behavior {
     }
 }
 
-/// Checks that the parts of a variant's recipe work together, and that each modifier changes the
-/// game. Otherwise, two recipes would describe the same game. `build` builds the variant of a
-/// recipe without these checks.
+/// Checks that a recipe can make a playable game. Equivalent recipes remain separate variants.
 pub(crate) fn check_rules(
     variant: &Variant,
-    build: impl Fn(&str) -> Result<Variant>,
+    _build: impl Fn(&str) -> Result<Variant>,
 ) -> Result<()> {
+    let fewest_dealt = MIN_PLAYERS * (crate::normal_hand_size(MIN_PLAYERS) - 1);
+    let cards = crate::deck_size(variant);
+    if cards <= fewest_dealt {
+        return Err(invalid_variant(
+            &variant.name,
+            &format!(
+                "The deck has {cards} {}, too few to deal to {MIN_PLAYERS} players.",
+                if cards == 1 { "card" } else { "cards" }
+            ),
+        ));
+    }
+    let has_rank_clue_rule = variant
+        .special_ranks
+        .iter()
+        .any(|special| special.all_clue_ranks || special.no_clue_ranks || special.deceptive);
+    for (broken, problem) in [
+        (
+            variant.sudoku && variant.has_reversed_suits(),
+            "Sudoku cannot have reversed suits or Up or Down",
+        ),
+        (
+            variant.clue_colors.is_empty() && variant.clue_ranks.is_empty(),
+            "There are no clues to give",
+        ),
+        (
+            variant.alternating_clues
+                && (variant.clue_colors.is_empty() || variant.clue_ranks.is_empty()),
+            "Alternating Clues needs color clues and rank clues",
+        ),
+        (
+            (variant.funnels || variant.chimneys) && (variant.odds_and_evens || has_rank_clue_rule),
+            "Funnels and Chimneys decide which cards a rank clue touches, so no other rule may",
+        ),
+    ] {
+        if broken {
+            return Err(invalid_variant(&variant.name, &format!("{problem}.")));
+        }
+    }
+    Ok(())
+}
+
+#[expect(
+    dead_code,
+    reason = "Equivalent recipes are valid; retain the old checks for reference."
+)]
+fn check_rules_legacy(variant: &Variant, build: impl Fn(&str) -> Result<Variant>) -> Result<()> {
     let v = variant;
     let name = &v.name;
     let has_rank_clue_rule = v
@@ -645,7 +689,7 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn rejects_parts_that_break_the_game_or_change_nothing() {
+    fn checks_playability_without_rejecting_equivalent_recipes() {
         for recipe in [
             "r-y-g-b-p_1ra_hole",
             "r-y-g-b-p.rev_1scarce",
@@ -752,7 +796,21 @@ mod tests {
             // A Sudoku stack of four suits has no fives.
             ("r-y-g-b_5ra_sudoku", "Rainbow-Fives changes nothing"),
         ] {
-            assert_rejected(recipe, problem);
+            if [
+                "Sudoku cannot",
+                "remove every rank clue",
+                "no clues",
+                "Alternating Clues",
+                "Funnels and Chimneys",
+            ]
+            .iter()
+            .any(|required| problem.starts_with(required))
+            {
+                assert_rejected(recipe, problem);
+            } else {
+                crate::variant_from_recipe(recipe, 0, recipe)
+                    .unwrap_or_else(|error| panic!("{recipe} was rejected: {error}"));
+            }
         }
     }
 
@@ -770,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_clue_rules_of_a_clue_type_that_touches_nothing() {
+    fn accepts_clue_rules_of_a_clue_type_that_touches_nothing() {
         // Each rule changes cards that clues of the other type still touch.
         for recipe in [
             "r-y-g-b-pi_cm",
@@ -798,7 +856,7 @@ mod tests {
                 panic!("{recipe} was rejected: {error}");
             }
         }
-        for (recipe, problem) in [
+        for (recipe, _problem) in [
             // Without color clues, Rainbow plays like a normal suit, and Omni like Pink.
             ("r-y-g-b-ra_cm", "the color rule of Rainbow changes nothing"),
             (
@@ -835,7 +893,8 @@ mod tests {
                 "the color rule of Null-Ones changes nothing",
             ),
         ] {
-            assert_rejected(recipe, problem);
+            crate::variant_from_recipe(recipe, 0, recipe)
+                .unwrap_or_else(|error| panic!("{recipe} was rejected: {error}"));
         }
     }
 

@@ -275,17 +275,20 @@ async fn record_curated_variants(primary: &PgPool) -> Result<()> {
 /// share the engine between databases.
 static CREATING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// The variant of a recipe for a new table: the variant of `table_recipe`, which the server creates
+/// The variant of an ordered recipe for a new table, which the server creates
 /// and names if no variant has it. A recipe whose parts do not work together is refused.
 pub(crate) async fn variant_for_recipe(
     primary: &PgPool,
     recipe: &str,
 ) -> crate::errors::CommandResult<&'static hanabi_engine::Variant> {
-    let recipe = table_recipe(recipe, &CancellationToken::new()).await?;
+    let rejected =
+        |error: anyhow::Error| crate::errors::CommandError::rejected(format!("{error:#}"));
+    let requested = hanabi_engine::variant_from_recipe(recipe, 0, recipe).map_err(rejected)?;
+    let recipe = requested.recipe;
     Ok(add_variant(primary, &recipe).await?)
 }
 
-/// The variant that a new table with this recipe gets, as its name and recipe, without creating
+/// An optional gameplay-equivalent suggestion, as its name and recipe, without creating
 /// it. A recipe whose parts do not work together is refused. A cancelled search is refused
 /// silently, since a newer request or the end of the connection replaced it.
 pub(crate) async fn table_variant(
@@ -300,24 +303,14 @@ pub(crate) async fn table_variant(
     Ok(hanabi_protocol::VariantListEntry { name, recipe })
 }
 
-/// The recipe of the variant that a new table with this recipe gets: the most canonical recipe
-/// that plays the same game (see `hanabi_engine::most_canonical_recipe`).
+/// An optional recipe that plays the same game, without creating or changing a variant.
 async fn table_recipe(
     recipe: &str,
     cancel: &CancellationToken,
 ) -> crate::errors::CommandResult<String> {
     use crate::errors::CommandError;
     let rejected = |error: anyhow::Error| CommandError::rejected(format!("{error:#}"));
-    let recipe = hanabi_engine::canonical_recipe(recipe).map_err(rejected)?;
-    // The variants that the server adds have the most canonical recipe of their game, so the search
-    // can only find the same variant.
-    if let Some(variant) = hanabi_engine::find_variant_by_recipe(&recipe).map_err(rejected)?
-        && hanabi_engine::find_variant_that_plays_like(variant)?
-            .is_some_and(|best| best.id == variant.id)
-    {
-        return Ok(recipe);
-    }
-    let requested = hanabi_engine::variant_from_recipe(&recipe, 0, &recipe).map_err(rejected)?;
+    let requested = hanabi_engine::variant_from_recipe(recipe, 0, recipe).map_err(rejected)?;
     most_canonical_recipe(requested, cancel)
         .await?
         .ok_or_else(|| CommandError::Rejected {
@@ -326,7 +319,7 @@ async fn table_recipe(
         })
 }
 
-/// The variant of a recipe, which must be canonical and valid: the one that the engine has, or a
+/// The variant of a recipe, which must be valid: the one that the engine has, or a
 /// new one that the server creates and names.
 async fn add_variant(primary: &PgPool, recipe: &str) -> Result<&'static hanabi_engine::Variant> {
     let found = |recipe: &str| hanabi_engine::find_variant_by_recipe(recipe);
@@ -400,7 +393,7 @@ pub(crate) async fn requested_settings(
     Ok(settings)
 }
 
-/// Records a variant with this recipe, which must be canonical and valid, in the `variants` table,
+/// Records a variant with this recipe, which must be valid, in the `variants` table,
 /// unless the table has one. A variant that the engine has keeps its ID. A new one takes the lowest
 /// ID that neither the table nor the engine has. Returns its ID and name.
 async fn record_variant(
@@ -1520,13 +1513,13 @@ mod tests {
         let recipe = "r-y-g-b-bk-wh_3crit_alt";
         let created = variant_for_recipe(&db.pool, recipe).await?;
         ensure!(created.name == hanabi_engine::recipe_name(recipe)?);
-        // The same recipe, and the same suits in another order, use it.
+        // Only the identical ordered recipe uses it.
         ensure!(variant_for_recipe(&db.pool, recipe).await?.id == created.id);
         ensure!(
             variant_for_recipe(&db.pool, "bk-r-y-g-b-wh_3crit_alt")
                 .await?
                 .id
-                == created.id
+                != created.id
         );
         let rows = sqlx::query_scalar!(
             r#"SELECT COUNT(*) AS "count!" FROM variants WHERE recipe = $1"#,
@@ -1535,11 +1528,10 @@ mod tests {
         .fetch_one(&db.pool)
         .await?;
         ensure!(rows == 1, "{rows} variants were created");
-        // Suits that differ only in their colors play the same game, so they use the variant of
-        // its most canonical recipe, which takes the first colors and suits of the catalog.
+        // Equivalent suits remain separate variants. Normalization is only a suggestion.
         let cardinal = variant_for_recipe(&db.pool, "r-y-g-b-cobalt-wh_3crit_alt").await?;
         ensure!(
-            cardinal.recipe == "r-y-g-b-cardinal-wh_3crit_alt",
+            cardinal.recipe == "r-y-g-b-cobalt-wh_3crit_alt",
             "{}",
             cardinal.recipe
         );
@@ -1547,7 +1539,7 @@ mod tests {
             variant_for_recipe(&db.pool, "r-y-g-b-indigo-wh_3crit_alt")
                 .await?
                 .id
-                == cardinal.id
+                != cardinal.id
         );
         ensure!(
             variant_for_recipe(&db.pool, "r-y-g-b-magenta-wh_3crit_alt")
@@ -1563,6 +1555,33 @@ mod tests {
         );
         Ok(())
     }
+    #[tokio::test]
+    async fn a_suggestion_does_not_change_creation() -> Result<()> {
+        let Some(db) = TestDb::create().await else {
+            return Ok(());
+        };
+        let recipe = "y-r-g-b-p";
+        let suggestion = table_variant(recipe, &CancellationToken::new()).await?;
+        ensure!(suggestion.recipe == hanabi_protocol::DEFAULT_VARIANT_RECIPE);
+        let original =
+            variant_for_recipe(&db.pool, hanabi_protocol::DEFAULT_VARIANT_RECIPE).await?;
+        let seed = format!("{}1", crate::game::seed_prefix(2, original.id));
+        let deck = hanabi_engine::create_shuffled_deck(original, &seed);
+        let created = variant_for_recipe(&db.pool, recipe).await?;
+        ensure!(created.recipe == recipe && created.name == "No Variant [y-r-g-b-p]");
+        ensure!(created.id != original.id);
+        ensure!(variant_for_recipe(&db.pool, recipe).await?.id == created.id);
+        ensure!(hanabi_engine::create_shuffled_deck(original, &seed) == deck);
+        ensure!(
+            variant_for_recipe(&db.pool, "r-y-g-b-p-r.dark")
+                .await
+                .is_err()
+        );
+        // Applying the suggestion explicitly chooses the existing variant.
+        ensure!(variant_for_recipe(&db.pool, &suggestion.recipe).await?.id == original.id);
+        Ok(())
+    }
+
     #[tokio::test]
     async fn a_new_variant_with_the_name_of_another_fails() -> Result<()> {
         let Some((_db, pool)) = database().await? else {
