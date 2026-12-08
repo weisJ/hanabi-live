@@ -1376,28 +1376,6 @@ function SuitMenu({
           actions.onToggleDark(id);
         }}
       />
-      <div className="tw:flex tw:gap-[0.5em]">
-        {([-1, 1] as const).map((direction) => (
-          <button
-            className="tw:inline-flex tw:min-h-[2.5em] tw:flex-1 tw:cursor-pointer tw:items-center tw:justify-center tw:gap-[0.5em] tw:rounded-[0.4em] tw:border tw:border-solid tw:border-border tw:bg-surface tw:px-[0.7em] tw:py-[0.4em] tw:text-text tw:enabled:hover:border-green tw:enabled:hover:text-green tw:disabled:cursor-not-allowed tw:disabled:opacity-40"
-            disabled={direction === -1 ? !canMoveLeft : !canMoveRight}
-            key={direction}
-            onClick={() => {
-              onClose(false);
-              actions.onMove(id, direction);
-            }}
-            type="button"
-          >
-            {direction === -1 && (
-              <i aria-hidden className="fas fa-arrow-left" />
-            )}
-            Move {direction === -1 ? "left" : "right"}
-            {direction === 1 && (
-              <i aria-hidden className="fas fa-arrow-right" />
-            )}
-          </button>
-        ))}
-      </div>
       <MenuCheckbox
         checked={reversed}
         disabledReason={
@@ -1421,6 +1399,28 @@ function SuitMenu({
           actions.onToggleInverted(id);
         }}
       />
+      <div className="tw:flex tw:gap-[0.5em]">
+        {([-1, 1] as const).map((direction) => (
+          <button
+            className="tw:inline-flex tw:min-h-[2.5em] tw:flex-1 tw:cursor-pointer tw:items-center tw:justify-center tw:gap-[0.5em] tw:rounded-[0.4em] tw:border tw:border-solid tw:border-border tw:bg-surface tw:px-[0.7em] tw:py-[0.4em] tw:text-text tw:enabled:hover:border-green tw:enabled:hover:text-green tw:disabled:cursor-not-allowed tw:disabled:opacity-40"
+            disabled={direction === -1 ? !canMoveLeft : !canMoveRight}
+            key={direction}
+            onClick={() => {
+              onClose(false);
+              actions.onMove(id, direction);
+            }}
+            type="button"
+          >
+            {direction === -1 && (
+              <i aria-hidden className="fas fa-arrow-left" />
+            )}
+            Move {direction === -1 ? "left" : "right"}
+            {direction === 1 && (
+              <i aria-hidden className="fas fa-arrow-right" />
+            )}
+          </button>
+        ))}
+      </div>
       {removable && (
         <RemoveButton
           blockedReason={actions.getRemoveBlockReason(id)}

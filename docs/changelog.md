@@ -22,6 +22,8 @@ of the repository.
 - Cards in the variant builder can now be dragged to reorder them. Their menus
   have larger move buttons with arrows.
 - Dragging a card in the variant builder now leaves a gap at its drop position.
+- The variant builder's card menus now put the move buttons above the remove
+  button.
 
 ## December 7th, 2026
 
