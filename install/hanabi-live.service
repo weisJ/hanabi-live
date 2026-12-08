@@ -1,5 +1,5 @@
 [Unit]
-Description=Hanab Live
+Description=Hanab Party
 After=network.target postgresql.service
 
 [Service]

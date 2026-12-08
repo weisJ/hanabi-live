@@ -1,11 +1,15 @@
 # Changelog
 
-This page lists the changes to Hanab Live.
+This page lists the changes to Hanab Party.
 
 Note that minor changes, bug fixes, and internal changes are intentionally not
 listed here. You can see those from
 [the commit history](https://github.com/Hanabi-Live/hanabi-live/commits/main/)
 of the repository.
+
+## December 9th, 2026
+
+- The website is now called Hanab Party, with updated logos.
 
 ## December 8th, 2026
 

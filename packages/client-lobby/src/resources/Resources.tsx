@@ -25,7 +25,7 @@ const GROUPS = [
       },
       {
         icon: "fa-book",
-        title: "The Hanab Live Manual & List of Features",
+        title: `The ${PROJECT_NAME} Manual & List of Features`,
         href: `${GITHUB_URL}/blob/main/docs/features.md`,
         description: "Get answers to the most common questions.",
       },
