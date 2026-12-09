@@ -43,10 +43,7 @@ const SUIT_SETS: [(&str, &[&str]); 15] = [
         &["ruby", "yam", "geas", "beatnik", "plum", "taupe"],
     ),
     ("Dual-Color", &["peach", "gold", "lime"]),
-    (
-        "Dual-Color",
-        &["peach", "cardinal", "lime", "cyan", "indigo"],
-    ),
+    ("Dual-Color", crate::catalog::DUAL_COLOR_FIVE),
     (
         "Dual-Color",
         &["peach", "gold", "magenta", "lime", "jade", "cyan"],

@@ -80,6 +80,8 @@ fn joined(parts: impl IntoIterator<Item = TextPart>) -> Vec<TextPart> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Games {
     Variant(Recipe),
+    /// Wins in either recipe count toward the same goal.
+    EitherVariant([Recipe; 2]),
     /// The games of every curated variant with this many players.
     Players(u8),
 }
@@ -88,6 +90,12 @@ impl Games {
     fn description(self) -> Vec<TextPart> {
         match self {
             Self::Variant(recipe) => vec![plain("games of "), highlighted(variant_name(recipe))],
+            Self::EitherVariant([first, second]) => vec![
+                plain("games of "),
+                highlighted(variant_name(first)),
+                plain(" or "),
+                highlighted(variant_name(second)),
+            ],
             Self::Players(players) => vec![
                 plain("games of curated variants with "),
                 highlighted(format!("{players} players")),
@@ -204,6 +212,18 @@ const fn wins(id: AchievementId, name: &'static str, recipe: Recipe) -> Definiti
     }
 }
 
+/// An achievement for `WINS` wins across two variants.
+const fn wins_in_either(id: AchievementId, name: &'static str, recipes: [Recipe; 2]) -> Definition {
+    Definition {
+        id,
+        name,
+        rule: Rule::Wins {
+            games: Games::EitherVariant(recipes),
+            goal: WINS,
+        },
+    }
+}
+
 /// An achievement for `WINS` wins with a number of players.
 const fn players(id: AchievementId, name: &'static str, players: u8) -> Definition {
     Definition {
@@ -246,10 +266,10 @@ pub(crate) const ACHIEVEMENTS: &[Definition] = &[
         },
     },
     wins(AchievementId::Black10Wins, "Pitch Black", "r-y-g-b-p-bk"),
-    wins(
+    wins_in_either(
         AchievementId::Rainbow10Wins,
         "Rainbow Wrangler",
-        "r-y-g-b-ra",
+        ["r-y-g-b-ra", "r-y-g-b-p-ra"],
     ),
     wins(AchievementId::Pink10Wins, "Tickled Pink", "r-y-g-b-pi"),
     wins(AchievementId::White10Wins, "Whiteout", "r-y-g-b-wh"),
@@ -387,10 +407,13 @@ pub(crate) const ACHIEVEMENTS: &[Definition] = &[
         "Lost in the Fog",
         "berry-navy-sky-iceea-aquaea-oceanea",
     ),
-    wins(
+    wins_in_either(
         AchievementId::DualColor5Suits10Wins,
         "Two-Tone",
-        "peach-cardinal-lime-cyan-indigo",
+        [
+            "peach-lime-cyan-indigo-cardinal",
+            "peach-cardinal-lime-cyan-indigo",
+        ],
     ),
     wins(
         AchievementId::DualColor6Suits10Wins,
@@ -531,6 +554,13 @@ impl QueryRows {
         let row = i64::try_from(self.games.len())?;
         let (variants, players): (Vec<(i32, i16)>, i16) = match games {
             Games::Variant(recipe) => (find(recipe)?.into_iter().collect(), 0),
+            Games::EitherVariant(recipes) => (
+                recipes
+                    .into_iter()
+                    .filter_map(|recipe| find(recipe).transpose())
+                    .collect::<Result<_>>()?,
+                0,
+            ),
             Games::Players(players) => (
                 crate::public_http::curated_variants()?
                     .iter()
@@ -1204,6 +1234,12 @@ pub(crate) async fn needed_variants(pool: &PgPool, users: &[i32]) -> Result<Hash
                     recipes.insert(recipe);
                 }
                 Rule::Wins {
+                    games: Games::EitherVariant(variants),
+                    ..
+                } => {
+                    recipes.extend(variants);
+                }
+                Rule::Wins {
                     games: Games::Players(_),
                     ..
                 } => {}
@@ -1341,7 +1377,12 @@ mod tests {
             .filter(|recipe| {
                 !ACHIEVEMENTS
                     .iter()
-                    .any(|achievement| achievement.rule.games().contains(&Games::Variant(recipe)))
+                    .flat_map(|achievement| achievement.rule.games())
+                    .any(|games| match games {
+                        Games::Variant(variant) => variant == *recipe,
+                        Games::EitherVariant(variants) => variants.contains(recipe),
+                        Games::Players(_) => false,
+                    })
             })
             .collect();
         assert!(
