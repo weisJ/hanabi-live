@@ -1951,6 +1951,43 @@ function getStates(): readonly State[] {
       isolated: true,
       hover: async (page) => {
         await settle(page);
+        await page.evaluate(() => {
+          const { cardImages } = (
+            globalThis as unknown as {
+              globals: { cardImages: ReadonlyMap<string, HTMLCanvasElement> };
+            }
+          ).globals;
+          for (const rank of [1, 2, 4, 5]) {
+            const image = cardImages.get(`card-Red-${rank}`);
+            if (image === undefined) {
+              throw new Error("Missing red card image.");
+            }
+            const copy = globalThis.document.createElement("canvas");
+            copy.width = image.width;
+            copy.height = image.height;
+            const context = copy.getContext("2d", { willReadFrequently: true });
+            if (context === null) {
+              throw new Error("Missing card canvas context.");
+            }
+            context.drawImage(image, 0, 0);
+            const corner = context.getImageData(
+              image.width - 20,
+              20,
+              1,
+              1,
+            ).data;
+            const base = context.getImageData(image.width / 2, 20, 1, 1).data;
+            if (rank <= 2) {
+              if (corner.some((value) => value !== 255)) {
+                throw new Error(
+                  `Red ${rank} must have a white corner, got ${corner.join(", ")}.`,
+                );
+              }
+            } else if (corner.some((value, index) => value !== base[index])) {
+              throw new Error(`Red ${rank} has a redundant corner color.`);
+            }
+          }
+        });
         const point = await page.evaluate(getPlayedCardCenter, true);
         await page.mouse.move(point.x, point.y);
         await page.locator(TOOLTIP_SELECTOR).waitFor();

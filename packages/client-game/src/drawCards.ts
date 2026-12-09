@@ -249,7 +249,8 @@ export function drawCards(
         drawCardBackground(ctx);
       }
 
-      // Reuse the suit's corner slices for this card's expert color matches.
+      // Draw the base before the corners so its translucent fill cannot tint their clue colors.
+      drawCardBase(ctx, suit, rank, variant, colorblindMode);
       drawDualColorTriangles(
         ctx,
         getCardCornerColors(
@@ -258,9 +259,6 @@ export function drawCards(
           typeof rank === "number" ? rank : undefined,
         ),
       );
-
-      // Draw the background and the borders around the card.
-      drawCardBase(ctx, suit, rank, variant, colorblindMode);
 
       ctx.shadowBlur = CARD_FACE_SHADOW_BLUR;
       ctx.fillStyle = getSuitStyle(
