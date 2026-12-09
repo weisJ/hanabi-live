@@ -313,6 +313,14 @@ describe("variant builder", () => {
 });
 
 describe("expert builder", () => {
+  test("keeps the last card type of each suit", () => {
+    let choice = enterExpertMode(FIVE_SUITS);
+    for (const rank of [1, 2, 3, 4]) {
+      choice = setExpertCard(choice, 0, rank, { copies: 0 });
+    }
+    expect(setExpertCard(choice, 0, 5, { copies: 0 })).toBe(choice);
+  });
+
   test("derives available clues without losing zero-copy card mappings", () => {
     let choice = enterExpertMode(FIVE_SUITS);
     for (const rank of [2, 3, 4, 5]) {
