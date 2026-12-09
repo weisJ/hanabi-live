@@ -2148,10 +2148,20 @@ export function moveExpertSuit(
   index: number,
   direction: -1 | 1,
 ): Choice {
+  return moveExpertSuitTo(choice, index, index + direction);
+}
+
+/** Move the suit and its card rules to the same deck slot. */
+export function moveExpertSuitTo(
+  choice: Choice,
+  index: number,
+  destination: number,
+): Choice {
   const { expert } = choice;
-  const destination = index + direction;
   if (
     expert === undefined
+    || index < 0
+    || index >= choice.suits.length
     || destination < 0
     || destination >= choice.suits.length
   ) {
@@ -2257,12 +2267,23 @@ export function moveExpertRank(
   index: number,
   direction: -1 | 1,
 ): Choice {
+  return moveExpertRankTo(choice, suitIndex, index, index + direction);
+}
+
+/** Move the entire rank rule, including counts and clue mappings, to its new play position. */
+export function moveExpertRankTo(
+  choice: Choice,
+  suitIndex: number,
+  index: number,
+  destination: number,
+): Choice {
   const { expert } = choice;
   const suit = expert?.suits[suitIndex];
-  const destination = index + direction;
   if (
     expert === undefined
     || suit === undefined
+    || index < 0
+    || index >= suit.cards.length
     || destination < 0
     || destination >= suit.cards.length
   ) {

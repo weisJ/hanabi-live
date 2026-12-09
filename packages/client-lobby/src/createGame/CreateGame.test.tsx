@@ -20,6 +20,7 @@ import {
   DEFAULT_VARIANT_RECIPE,
   getRecipeName,
   getVariantByRecipe,
+  parseRecipe,
 } from "@hanabi-live/game";
 import {
   act,
@@ -173,6 +174,55 @@ afterEach(() => {
   vi.unstubAllGlobals();
   showCuratedVariantsModal.mockClear();
 });
+
+function expertBuilderRecipe() {
+  return parseRecipe(
+    store.getState().session.settings.createTable.options.variantRecipe,
+  );
+}
+
+/** Drag the first card to the fourth slot, crossing a row in a wrapped editor. */
+function dragExpertCard(list: HTMLElement, pointerType: string) {
+  const columns = Object.hasOwn(list.dataset, "expertRanks") ? 1 : 2;
+  const slots = [
+    ...list.querySelectorAll<HTMLElement>("[data-builder-drag-slot]"),
+  ];
+  for (const [index, slot] of slots.entries()) {
+    vi.spyOn(slot, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(
+        (index % columns) * 164,
+        Math.floor(index / columns) * 350,
+        112,
+        160,
+      ),
+    );
+  }
+  const card = slots[0]?.querySelector("button");
+  expect(card).not.toBeNull();
+  if (card === undefined || card === null) {
+    throw new Error("The dragged card is missing.");
+  }
+  Object.defineProperty(card, "setPointerCapture", { value: vi.fn() });
+  function pointer(type: string, index: number) {
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      clientX: (index % columns) * 164 + 20,
+      clientY: Math.floor(index / columns) * 350 + 20,
+      button: 0,
+    });
+    const pointerEvent = Object.assign(event, {
+      pointerId: 1,
+      isPrimary: true,
+      pointerType,
+    });
+    fireEvent(card!, pointerEvent);
+  }
+  pointer("pointerdown", 0);
+  pointer("pointermove", 3);
+  expect(list.querySelector("[data-deck-placeholder]")).not.toBeNull();
+  pointer("pointerup", 3);
+  fireEvent.click(card, { detail: 1 });
+}
 
 describe("CreateGame", () => {
   test("creates a table with the default name and remembers its password", () => {
@@ -357,6 +407,157 @@ describe("CreateGame", () => {
     );
   });
 
+  test("opens the builder with a saved expert recipe", () => {
+    const variantRecipe = getRecipe(
+      enterExpertMode(getChoice(DEFAULT_VARIANT_RECIPE)),
+    );
+    store.dispatch(
+      settingsChanged({
+        ...defaultSettings,
+        createTable: {
+          ...defaultSettings.createTable,
+          options: {
+            ...defaultSettings.createTable.options,
+            variantRecipe,
+          },
+        },
+      }),
+    );
+    showPage();
+    expect(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
+    }).not.toThrow();
+    expect(document.querySelector("[data-expert-builder]")).not.toBeNull();
+  });
+
+  test("resizes the mounted normal deck after switching through expert mode", () => {
+    let figureWidth = 760;
+    const observers: Array<{
+      target: Element | undefined;
+      resize: () => void;
+    }> = [];
+    function recordResizeObserver(
+      onResize: ResizeObserverCallback,
+    ): ResizeObserver {
+      const record: { target: Element | undefined; resize: () => void } = {
+        target: undefined,
+        resize: vi.fn<() => void>(),
+      };
+      const observer: ResizeObserver = {
+        observe(target) {
+          record.target = target;
+        },
+        unobserve(target) {
+          if (record.target === target) {
+            record.target = undefined;
+          }
+        },
+        disconnect() {
+          record.target = undefined;
+        },
+      };
+      record.resize = () => {
+        onResize([], observer);
+      };
+      observers.push(record);
+      return observer;
+    }
+    vi.stubGlobal("ResizeObserver", vi.fn(recordResizeObserver));
+    showPage();
+    fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
+    function measureFigure() {
+      const figure = document.querySelector<HTMLElement>(
+        "#create-game-variant-builder figure",
+      );
+      expect(figure).not.toBeNull();
+      if (figure !== null) {
+        vi.spyOn(figure, "getBoundingClientRect").mockImplementation(
+          () => new DOMRect(0, 0, figureWidth, 100),
+        );
+      }
+    }
+
+    function resize() {
+      act(() => {
+        for (const observer of observers) {
+          if (observer.target?.isConnected === true) {
+            observer.resize();
+          }
+        }
+      });
+    }
+
+    function cardWidth(): number {
+      const face = document.querySelector<HTMLElement>(
+        "[data-deck-index] > div",
+      );
+      expect(face).not.toBeNull();
+      return Number(face?.style.width.replace("px", "") ?? "0");
+    }
+    measureFigure();
+    resize();
+    const originalWidth = cardWidth();
+    expect(originalWidth).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Expert mode" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Expert mode" }));
+    measureFigure();
+    resize();
+    expect(cardWidth()).toBe(originalWidth);
+    figureWidth = 600;
+    resize();
+    expect(cardWidth()).toBeLessThan(originalWidth);
+  });
+
+  test.each(["mouse", "touch"])(
+    "reorders expert suits and ranks with a %s drag while preserving their rules",
+    (pointerType) => {
+      showPage();
+      fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Expert mode" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Remove a copy of rank 1" }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Rank 1 clue touches rank 1" }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Rank 5 clue touches rank 1" }),
+      );
+      const originalCard = expertBuilderRecipe().expert?.suits[0]?.cards[0];
+      expect(originalCard?.copies).toBe(2);
+      expect(originalCard?.clueRanks).toEqual([5]);
+      const ranks = document.querySelector<HTMLElement>("[data-expert-ranks]");
+      expect(ranks).not.toBeNull();
+      if (ranks === null) {
+        throw new Error("The rank editor is missing.");
+      }
+      dragExpertCard(ranks, pointerType);
+      expect(
+        expertBuilderRecipe().expert?.suits[0]?.cards.map((card) => card.rank),
+      ).toEqual([2, 3, 4, 1, 5]);
+      expect(expertBuilderRecipe().expert?.suits[0]?.cards[3]).toEqual(
+        originalCard,
+      );
+      dragExpertCard(
+        screen.getByRole("figure", { name: "Expert suits" }),
+        pointerType,
+      );
+      expect(expertBuilderRecipe().suits.map((suit) => suit.id)).toEqual([
+        "y",
+        "g",
+        "b",
+        "r",
+        "p",
+      ]);
+      expect(
+        screen.getByRole("region", { name: "Expert rules for Red" }),
+      ).toBeDefined();
+      expect(expertBuilderRecipe().expert?.suits[3]?.cards[3]).toEqual(
+        originalCard,
+      );
+    },
+  );
+
   test("creates the ordered recipe even after an equivalent suggestion arrives", () => {
     showPage();
     fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
@@ -525,107 +726,6 @@ describe("CreateGame", () => {
     );
   });
 
-  test("opens the builder with a saved expert recipe", () => {
-    const variantRecipe = getRecipe(
-      enterExpertMode(getChoice(DEFAULT_VARIANT_RECIPE)),
-    );
-    store.dispatch(
-      settingsChanged({
-        ...defaultSettings,
-        createTable: {
-          ...defaultSettings.createTable,
-          options: {
-            ...defaultSettings.createTable.options,
-            variantRecipe,
-          },
-        },
-      }),
-    );
-    showPage();
-    expect(() => {
-      fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
-    }).not.toThrow();
-    expect(document.querySelector("[data-expert-builder]")).not.toBeNull();
-  });
-
-  test("resizes the mounted normal deck after switching through expert mode", () => {
-    let figureWidth = 760;
-    const observers: Array<{
-      target: Element | undefined;
-      resize: () => void;
-    }> = [];
-    function recordResizeObserver(
-      onResize: ResizeObserverCallback,
-    ): ResizeObserver {
-      const record: { target: Element | undefined; resize: () => void } = {
-        target: undefined,
-        resize: vi.fn<() => void>(),
-      };
-      const observer: ResizeObserver = {
-        observe(target) {
-          record.target = target;
-        },
-        unobserve(target) {
-          if (record.target === target) {
-            record.target = undefined;
-          }
-        },
-        disconnect() {
-          record.target = undefined;
-        },
-      };
-      record.resize = () => {
-        onResize([], observer);
-      };
-      observers.push(record);
-      return observer;
-    }
-    vi.stubGlobal("ResizeObserver", vi.fn(recordResizeObserver));
-    showPage();
-    fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
-    function measureFigure() {
-      const figure = document.querySelector<HTMLElement>(
-        "#create-game-variant-builder figure",
-      );
-      expect(figure).not.toBeNull();
-      if (figure !== null) {
-        vi.spyOn(figure, "getBoundingClientRect").mockImplementation(
-          () => new DOMRect(0, 0, figureWidth, 100),
-        );
-      }
-    }
-
-    function resize() {
-      act(() => {
-        for (const observer of observers) {
-          if (observer.target?.isConnected === true) {
-            observer.resize();
-          }
-        }
-      });
-    }
-
-    function cardWidth(): number {
-      const face = document.querySelector<HTMLElement>(
-        "[data-deck-index] > div",
-      );
-      expect(face).not.toBeNull();
-      return Number(face?.style.width.replace("px", "") ?? "0");
-    }
-    measureFigure();
-    resize();
-    const originalWidth = cardWidth();
-    expect(originalWidth).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Expert mode" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Expert mode" }));
-    measureFigure();
-    resize();
-    expect(cardWidth()).toBe(originalWidth);
-    figureWidth = 600;
-    resize();
-    expect(cardWidth()).toBeLessThan(originalWidth);
-  });
-
   test("the builder copies the name of its variant", () => {
     showPage();
     fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
@@ -637,6 +737,82 @@ describe("CreateGame", () => {
     expect(copyStringToClipboard).toHaveBeenCalledWith(
       getRecipeName("r-y-g-b-p-bk"),
     );
+  });
+
+  test("opens the new-suit picker between the name and the selected suit controls", () => {
+    showPage();
+    fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Expert mode" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Add a suit",
+      }),
+    );
+    const picker = screen.getByRole("dialog", { name: "Add a suit" });
+    const name = screen.getByRole("button", {
+      name: "Edit the name of the variant",
+    });
+    const rules = document.querySelector("[data-expert-rules]");
+    expect(name.compareDocumentPosition(picker)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    if (rules === null) {
+      throw new Error("Missing selected suit controls.");
+    }
+    expect(picker.compareDocumentPosition(rules)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(rules.contains(picker)).toBe(false);
+  });
+
+  test("the expert builder copies its name and accepts another variant name", async () => {
+    setTestVariantNames();
+    showPage();
+    fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Expert mode" }));
+    const recipe = getRecipe(
+      enterExpertMode(getChoice(DEFAULT_VARIANT_RECIPE)),
+    );
+    expect(
+      document.querySelector("[data-expert-builder]")?.textContent,
+    ).toContain(getRecipeName(recipe));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy the name of the variant" }),
+    );
+    expect(copyStringToClipboard).toHaveBeenCalledWith(getRecipeName(recipe));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit the name of the variant" }),
+    );
+    const field = screen.getByRole("textbox", { name: "Variant name" });
+    expect((field as HTMLInputElement).value).toBe(getRecipeName(recipe));
+    await act(async () => {
+      fireEvent.paste(field, {
+        clipboardData: {
+          getData: () => DEFAULT_VARIANT_NAME,
+        },
+      });
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("textbox", { name: "Variant name" })).toBeNull();
+    expect(
+      screen
+        .getByRole("checkbox", { name: "Expert mode" })
+        .getAttribute("checked"),
+    ).toBeNull();
+    expect(screen.getAllByText(DEFAULT_VARIANT_NAME).length).toBeGreaterThan(0);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit the name of the variant" }),
+    );
+    await act(async () => {
+      fireEvent.paste(screen.getByRole("textbox", { name: "Variant name" }), {
+        clipboardData: {
+          getData: () => getRecipeName(recipe),
+        },
+      });
+      await Promise.resolve();
+    });
+    expect(document.querySelector("[data-expert-builder]")).not.toBeNull();
+    expect(expertBuilderRecipe()).toEqual(parseRecipe(recipe));
   });
 
   test("Escape in the builder's name closes only the field", () => {

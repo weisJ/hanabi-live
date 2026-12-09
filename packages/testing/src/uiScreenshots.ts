@@ -42,8 +42,7 @@ import type {
   Rank,
 } from "@hanabi-live/game";
 import {
-  DEFAULT_CARD_RANKS,
-  formatRecipe,
+  getNameRecipe,
   getNumCopiesOfCard,
   getTotalCardsInDeck,
   getVariantByRecipe,
@@ -772,28 +771,15 @@ async function playCard(page: Page, card: Locator) {
   await page.mouse.up();
 }
 
-/** An expert deck with an absent rank and distinct color mappings, in a five-player game. */
-const EXPERT_VARIANT_RECIPE = formatRecipe({
-  suits: ["r", "y", "g", "b", "p"].map((id) => ({
-    id,
-    flags: [],
-  })),
-  ranks: [],
-  flags: [],
-  expert: {
-    clueColors: ["Blue", "Green", "Purple", "Red", "Yellow"],
-    clueRanks: [1, 2, 3, 4, 5],
-    suits: ["Red", "Yellow", "Green", "Blue", "Purple"].map((color) => ({
-      cards: DEFAULT_CARD_RANKS.map((rank) => ({
-        rank,
-        copies: rank === 2 ? 0 : 3,
-        inverted: false,
-        clueColors: rank === 3 ? [] : [color],
-        clueRanks: [rank],
-      })),
-    })),
-  },
-});
+/** An expert deck with per-rank colors, including normal red ranks and Prism overrides. */
+function expertFixtureRecipe(): string {
+  const recipe = getNameRecipe(
+    "Expert r[||1:,2:,3:P]-y-g-b-p-pr[||1:RY,2:YG,3:GB,4:BP,5:RP]",
+  );
+  assertDefined(recipe, "The expert screenshot variant must parse.");
+  return recipe;
+}
+const EXPERT_VARIANT_RECIPE = expertFixtureRecipe();
 
 async function prepareExpertBuilder(page: Page) {
   await clickNav(page, "create-game");
@@ -807,6 +793,30 @@ async function prepareExpertBuilder(page: Page) {
   }
   await page.getByText("Expert mode", { exact: true }).click();
   const editor = page.locator("[data-expert-builder]");
+  await editor
+    .getByRole("button", {
+      name: "Add a suit",
+      exact: true,
+    })
+    .click();
+  await editor
+    .getByRole("dialog", {
+      name: "Add a suit",
+      exact: true,
+    })
+    .getByRole("button", {
+      name: "Cardinal",
+      exact: true,
+    })
+    .click();
+  for (const color of ["Purple", "Red"]) {
+    await editor
+      .getByRole("button", {
+        name: `Remove color clue ${color} from rank 1`,
+        exact: true,
+      })
+      .click();
+  }
   await editor
     .getByRole("button", {
       name: "Remove a copy of rank 5",
@@ -829,10 +839,142 @@ async function prepareExpertBuilder(page: Page) {
   await settle(page);
 }
 
+/** Adjacent expert controls keep equal heights even when their labels use smaller text. */
+async function checkExpertButtonHeights(page: Page) {
+  const mismatches = await page
+    .locator("[data-expert-button-row]")
+    .evaluateAll((rows: readonly Element[]) =>
+      rows
+        .filter((row) => {
+          const heights = [...row.querySelectorAll("button")].map(
+            (button) => button.getBoundingClientRect().height,
+          );
+          return (
+            heights.length > 1
+            && Math.max(...heights) - Math.min(...heights) > 1
+          );
+        })
+        .map((row) => row.getAttribute("aria-label") ?? row.textContent),
+    );
+  if (mismatches.length > 0) {
+    throw new Error(
+      `Expert buttons have different heights: ${mismatches.join(", ")}`,
+    );
+  }
+  const layout = await page
+    .locator("[data-expert-builder]")
+    .evaluate((editor) => {
+      const suit = editor
+        .querySelector(':scope [aria-label="Expert suits"] [data-deck-index]')
+        ?.getBoundingClientRect();
+      const rows = [...editor.querySelectorAll("[data-expert-rank]")];
+      return {
+        suitWidth: suit?.width,
+        rows: rows.map((row) => {
+          const card = row
+            .querySelector('[aria-label^="Drag rank"]')
+            ?.getBoundingClientRect();
+          const controls = row
+            .querySelector("[data-expert-rank-controls]")
+            ?.getBoundingClientRect();
+          const up = row
+            .querySelector('[aria-label$="earlier"]')
+            ?.getBoundingClientRect();
+          const down = row
+            .querySelector('[aria-label$="later"]')
+            ?.getBoundingClientRect();
+          const count = row
+            .querySelector('[aria-label^="Copies of rank"]')
+            ?.getBoundingClientRect();
+          const inverted = row
+            .querySelector('input[type="checkbox"]')
+            ?.parentElement?.getBoundingClientRect();
+          return {
+            top: row.getBoundingClientRect().top,
+            cardWidth: card?.width,
+            cardRight: card?.right,
+            cardTop: card?.top,
+            cardBottom: card?.bottom,
+            upTop: up?.top,
+            upBottom: up?.bottom,
+            downTop: down?.top,
+            downBottom: down?.bottom,
+            countRight: count?.right,
+            invertedLeft: inverted?.left,
+            controlsLeft: controls?.left,
+          };
+        }),
+      };
+    });
+  for (const [index, row] of layout.rows.entries()) {
+    const previous = layout.rows[index - 1];
+    if (previous !== undefined && row.top <= previous.top) {
+      throw new Error("Expert ranks are not stacked vertically.");
+    }
+    if (
+      row.cardRight !== undefined
+      && row.controlsLeft !== undefined
+      && row.controlsLeft < row.cardRight
+    ) {
+      throw new Error("Expert controls are not to the right of their card.");
+    }
+    if (
+      row.cardTop === undefined
+      || row.cardBottom === undefined
+      || row.upTop === undefined
+      || row.upBottom === undefined
+      || row.downTop === undefined
+      || row.downBottom === undefined
+    ) {
+      throw new Error("An expert rank preview or move button is missing.");
+    }
+    if ((page.viewportSize()?.width ?? 0) <= 600) {
+      if (row.upBottom > row.cardTop || row.downTop < row.cardBottom) {
+        throw new Error(
+          "The mobile card preview is not between its move buttons.",
+        );
+      }
+    } else {
+      if (
+        Math.abs(row.upTop - row.cardTop) > 1
+        || Math.abs(row.downBottom - row.cardBottom) > 1
+      ) {
+        throw new Error(
+          `Rank move buttons do not align with the card boundaries: top ${row.upTop - row.cardTop}px; bottom ${row.downBottom - row.cardBottom}px`,
+        );
+      }
+      if (
+        row.invertedLeft !== undefined
+        && row.countRight !== undefined
+        && row.invertedLeft - row.countRight < 16
+      ) {
+        throw new Error(
+          "The count and Inverted checkbox need more horizontal space.",
+        );
+      }
+    }
+    if (
+      (page.viewportSize()?.width ?? 0) <= 600
+      && row.cardWidth !== layout.suitWidth
+    ) {
+      throw new Error(
+        "Mobile rank previews do not match the suit preview width.",
+      );
+    }
+  }
+}
+
 /** Selects an ordered deck, with an optional suggestion, for the builder and its card menu. */
 async function prepareVariantBuilder(page: Page) {
   await clickNav(page, "create-game");
-  await page.click('button[aria-label="Build a variant"]');
+  await page.selectOption("#create-game-variant-dropdown1", "No Variant");
+  const build = page.getByRole("button", {
+    name: "Build a variant",
+    exact: true,
+  });
+  if ((await build.getAttribute("aria-expanded")) !== "true") {
+    await build.click();
+  }
   const builder = page.locator("#create-game-variant-builder");
   // Select every suit explicitly. Removing normal suits never fills their places.
   for (const name of ["Yellow", "Green", "Blue", "Purple"]) {
@@ -1236,9 +1378,10 @@ function getStates(): readonly State[] {
     {
       name: "create-game-expert-builder",
       hover: async (page) => {
-        await page.locator("[data-expert-rules]").evaluate((element) => {
+        await page.locator("[data-expert-builder]").evaluate((element) => {
           element.scrollIntoView({ block: "start" });
         });
+        await checkExpertButtonHeights(page);
       },
       path: "/",
       loggedIn: true,
@@ -1255,7 +1398,7 @@ function getStates(): readonly State[] {
         await hoverForTooltip(
           page,
           page.getByRole("button", {
-            name: "Appearance: Red",
+            name: "Change appearance of Cardinal",
             exact: true,
           }),
         );
@@ -1265,8 +1408,13 @@ function getStates(): readonly State[] {
       name: "create-game-expert-suit-picker",
       hover: async (page) => {
         await page
-          .locator('[role="dialog"][aria-label="Add a suit"]')
-          .scrollIntoViewIfNeeded();
+          .getByRole("button", {
+            name: "Edit the name of the variant",
+            exact: true,
+          })
+          .evaluate((element) => {
+            element.parentElement?.scrollIntoView({ block: "start" });
+          });
       },
       path: "/",
       loggedIn: true,

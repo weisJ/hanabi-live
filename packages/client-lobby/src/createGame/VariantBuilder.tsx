@@ -1,4 +1,11 @@
-import { getCardBackgroundCss } from "@hanabi-live/client-core/cardArt/suitGradient.ts";
+import type { BuilderDragPreview } from "./BuilderSuitDeck.tsx";
+import {
+  BuilderDragCard,
+  DECK_GAP,
+  getBuilderPreviewOffset,
+  SuitFace,
+  useDeckLayout,
+} from "./BuilderSuitDeck.tsx";
 import { ExpertBuilder } from "./ExpertBuilder.tsx";
 // The variant builder of Create Game: rows of suits and rules that a player turns on and off, and
 // the deck of the variant that they make.
@@ -7,17 +14,10 @@ import {
   CARD_CORNER_PER_WIDTH,
   CARD_HEIGHT_PER_WIDTH,
 } from "@hanabi-live/client-core/cardArt/constants.ts";
-import { Pip } from "@hanabi-live/client-core/cardArt/Pip.tsx";
 import { CopyVariantNameButton } from "@hanabi-live/client-core/CopyVariantNameButton.tsx";
 import { globals } from "@hanabi-live/client-core/Globals.ts";
-import {
-  pauseHoverTooltips,
-  Tooltip,
-} from "@hanabi-live/client-core/Tooltip.ts";
-import {
-  tooltipRef,
-  tooltipRefHtml,
-} from "@hanabi-live/client-core/tooltipRef.ts";
+import { Tooltip } from "@hanabi-live/client-core/Tooltip.ts";
+import { tooltipRef } from "@hanabi-live/client-core/tooltipRef.ts";
 import { escapeHtml } from "@hanabi-live/client-core/utils.ts";
 import {
   findVariant,
@@ -36,7 +36,7 @@ import {
   SUIT_REVERSED_SUFFIX,
   VALID_SUIT_INDEXES,
 } from "@hanabi-live/game";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckedInput } from "../CheckedInput.tsx";
 import { SuitDot } from "./SuitDot.tsx";
@@ -184,7 +184,9 @@ export function VariantBuilder({
   const deckIds = getDeckSuitIds(choice);
   const deck = getDeckVariant(
     choice,
-    choice.expert === undefined ? getRecipeName(recipe) : "Expert variant",
+    incompleteReason === undefined || choice.expert === undefined
+      ? getRecipeName(recipe)
+      : "Expert variant",
   );
   const tableVariant = useTableVariant(
     incompleteReason === undefined ? recipe : undefined,
@@ -334,7 +336,20 @@ export function VariantBuilder({
           variant={deck}
         />
       ) : (
-        <ExpertBuilder choice={choice} choose={choose} />
+        <ExpertBuilder
+          choice={choice}
+          choose={choose}
+          nameField={
+            <NameField
+              copyName={incompleteReason === undefined ? deck.name : undefined}
+              name={deck.name}
+              onRecipe={(found) => {
+                choose(getChoice(found));
+              }}
+              replaced={false}
+            />
+          }
+        />
       )}
 
       {choice.expert === undefined && (
@@ -367,15 +382,7 @@ export function VariantBuilder({
         </PartSection>
       )}
 
-      <fieldset
-        className="tw:m-0 tw:min-w-0 tw:border-0 tw:p-0"
-        disabled={choice.expert !== undefined}
-      >
-        {choice.expert !== undefined && (
-          <p className="tw:text-sm tw:text-text-label">
-            Edit ranks in the expert area.
-          </p>
-        )}
+      {choice.expert === undefined && (
         <PartSection heading="Ranks">
           {DEFAULT_CARD_RANKS.map((rank) => (
             <RankRow
@@ -387,7 +394,7 @@ export function VariantBuilder({
             />
           ))}
         </PartSection>
-      </fieldset>
+      )}
 
       <PartSection heading="Rules">
         <FlagRow
@@ -646,96 +653,6 @@ function FlagRow({
   );
 }
 
-/**
- * The smallest width of each card of the deck, in CSS pixels. Six of them fit at the narrowest
- * width. The cards grow to fill the width of the deck.
- */
-const MIN_DECK_CARD_WIDTH = 36;
-
-/**
- * The width of the area that a deck card's pip is drawn in, as a fraction of the card's width. The
- * pip itself fills about half of it.
- */
-const PIP_PER_CARD_WIDTH = 1.2;
-
-/** The gap between the cards of the deck, in CSS pixels. */
-const DECK_GAP = 4;
-
-/** The width of the deck's cards, and the elements that it comes from. */
-interface DeckLayout {
-  readonly cardWidth: number;
-  readonly figureRef: React.RefObject<HTMLElement | null>;
-}
-
-/**
- * The width of the deck's cards. Its cards and the empty slots up to the most suits fill the width
- * of the deck in one row. A card is never narrower than `MIN_DECK_CARD_WIDTH`, so the row wraps on
- * a screen too narrow for that.
- */
-function useDeckLayout(): DeckLayout {
-  const figureRef = useRef<HTMLElement>(null);
-  const slots = VALID_SUIT_INDEXES.length;
-  const [cardWidth, setCardWidth] = useState(MIN_DECK_CARD_WIDTH);
-  useLayoutEffect(() => {
-    const figure = figureRef.current!;
-    // The width of the deck does not depend on its cards, so a new width of the cards does not
-    // change it again.
-    function fit() {
-      // `clientWidth` and `offsetWidth` round to whole pixels, and the cards wrap when they are a
-      // fraction of a pixel too wide.
-      const room =
-        Math.floor(figure.getBoundingClientRect().width)
-        - DECK_GAP * (slots - 1);
-      setCardWidth(Math.max(MIN_DECK_CARD_WIDTH, Math.floor(room / slots)));
-    }
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(figure);
-    return () => {
-      observer.disconnect();
-    };
-  }, [slots]);
-  return {
-    cardWidth,
-    figureRef,
-  };
-}
-
-/** A card of a suit, face up, with the suit's color and a white pip. */
-function SuitFace({
-  cardWidth,
-  suitIndex,
-  variant,
-}: {
-  readonly cardWidth: number;
-  readonly suitIndex: SuitIndex;
-  readonly variant: Variant;
-}): React.JSX.Element | null {
-  const suit = variant.suits[suitIndex];
-  if (suit === undefined) {
-    return null;
-  }
-  return (
-    <div
-      className="tw:flex tw:items-center tw:justify-center tw:shadow-[0_1px_3px_rgb(0_0_0/0.35)] tw:ring-1 tw:ring-black/30"
-      style={{
-        width: cardWidth,
-        height: cardWidth * CARD_HEIGHT_PER_WIDTH,
-        borderRadius: cardWidth * CARD_CORNER_PER_WIDTH,
-        background: getCardBackgroundCss(suit),
-      }}
-    >
-      <Pip
-        fill="white"
-        shadow
-        size={cardWidth * PIP_PER_CARD_WIDTH}
-        suit={suit}
-        variant={variant}
-      />
-    </div>
-  );
-}
-
 /** The changes that a player can make to the suits in the deck. */
 interface DeckActions {
   readonly onToggleDark: (id: string) => void;
@@ -752,13 +669,6 @@ interface DeckActions {
   readonly getUselessInvertReason: (id: string) => string | undefined;
   /** Why reversing a suit would change nothing, if it would. */
   readonly getUselessReverseReason: (id: string) => string | undefined;
-}
-
-/** The fixed deck slots and the position where the dragged suit will land. */
-interface DeckPreview {
-  readonly source: number;
-  readonly target: number;
-  readonly slots: readonly DOMRect[];
 }
 
 /** The variant's suits, drawn as the cards of a game, without ranks. */
@@ -803,7 +713,7 @@ function Deck({
   readonly variant: Variant;
 }) {
   const { cardWidth, figureRef } = useDeckLayout();
-  const [preview, setPreview] = useState<DeckPreview>();
+  const [preview, setPreview] = useState<BuilderDragPreview>();
   // A dark swap changes a suit's ID, and so its card. The new card opens its menu again.
   const [reopenId, setReopenId] = useState<string | undefined>();
   const menuActions: DeckActions = {
@@ -821,24 +731,12 @@ function Deck({
     >
       <div
         className="tw:flex tw:flex-wrap"
+        data-builder-drag-list
         role="group"
         style={{ gap: DECK_GAP }}
       >
         {VALID_SUIT_INDEXES.slice(0, variant.suits.length).map((suitIndex) => {
           const id = ids[suitIndex];
-          let previewIndex: number = suitIndex;
-          if (preview !== undefined && suitIndex !== preview.source) {
-            if (suitIndex > preview.source && suitIndex <= preview.target) {
-              previewIndex--;
-            } else if (
-              suitIndex < preview.source
-              && suitIndex >= preview.target
-            ) {
-              previewIndex++;
-            }
-          }
-          const slot = preview?.slots[suitIndex];
-          const destination = preview?.slots[previewIndex];
           return (
             id !== undefined && (
               <DeckCard
@@ -852,14 +750,7 @@ function Deck({
                 onReopened={() => {
                   setReopenId(undefined);
                 }}
-                previewOffset={
-                  slot === undefined || destination === undefined
-                    ? undefined
-                    : {
-                        x: destination.x - slot.x,
-                        y: destination.y - slot.y,
-                      }
-                }
+                previewOffset={getBuilderPreviewOffset(preview, suitIndex)}
                 removable={chosen.includes(id)}
                 reopen={reopenId === id}
                 reverseBlocker={reverseBlocker}
@@ -1048,7 +939,7 @@ function NameField({
     return (
       <span>
         <span
-          className={`tw:text-[1.35em] tw:leading-tight tw:font-bold ${replaced ? "tw:text-text-label tw:line-through" : ""}`}
+          className={`tw:text-[1.35em] tw:leading-tight tw:font-bold tw:[overflow-wrap:anywhere] ${replaced ? "tw:text-text-label tw:line-through" : ""}`}
         >
           {name}
         </span>
@@ -1152,9 +1043,6 @@ function NameField({
   );
 }
 
-/** The pointer must move this far, in CSS pixels, before a press becomes a drag. */
-const DECK_DRAG_DISTANCE = 6;
-
 /**
  * A card of the deck. Resting the pointer on it shows its suit's name and what the suit does, as
  * the suit's chip does. A click opens its menu in the site's tooltip, which makes the suit dark,
@@ -1179,7 +1067,7 @@ function DeckCard({
   readonly actions: DeckActions;
   readonly cardWidth: number;
   readonly dropTarget: boolean;
-  readonly onPreview: (preview: DeckPreview | undefined) => void;
+  readonly onPreview: (preview: BuilderDragPreview | undefined) => void;
   readonly previewOffset:
     { readonly x: number; readonly y: number } | undefined;
   readonly id: string;
@@ -1194,19 +1082,6 @@ function DeckCard({
   readonly variant: Variant;
 }) {
   const cardRef = useRef<HTMLButtonElement>(null);
-  const pointer = useRef<
-    | {
-        id: number;
-        x: number;
-        y: number;
-        dragging: boolean;
-        target: number | undefined;
-      }
-    | undefined
-  >(undefined);
-  const suppressClick = useRef(false);
-  const resumeHover = useRef<(() => void) | undefined>(undefined);
-  const [offset, setOffset] = useState<{ x: number; y: number }>();
   const [menu] = useState(() => document.createElement("div"));
   const menuRef = useRef<Tooltip>(null);
   const name = `${getSuitName(id)}${reversed ? SUIT_REVERSED_SUFFIX : ""}${inverted ? SUIT_INVERTED_SUFFIX : ""}`;
@@ -1219,7 +1094,6 @@ function DeckCard({
     menuRef.current = tooltip;
     return () => {
       tooltip.destroy();
-      resumeHover.current?.();
     };
   }, [menu]);
 
@@ -1235,14 +1109,6 @@ function DeckCard({
     }
   }
 
-  function endDrag() {
-    pointer.current = undefined;
-    setOffset(undefined);
-    onPreview(undefined);
-    resumeHover.current?.();
-    resumeHover.current = undefined;
-  }
-
   // Only a new card reopens its menu, after a dark swap.
   useEffect(() => {
     if (!reopen) {
@@ -1255,126 +1121,36 @@ function DeckCard({
 
   return (
     <>
-      {/*
-       * The description is on a wrapper, so that the menu of the card inside it closes it, as the
-       * innermost tooltip shows. A tap opens the menu, which shows the description too.
-       */}
-      <span
-        className="tw:relative tw:inline-flex"
-        ref={tooltipRefHtml(
-          `<strong>${escapeHtml(name)}</strong><br>${escapeHtml(getSuitDescriptionById(id))}`,
-          { tapOpens: false },
-        )}
+      <BuilderDragCard
+        buttonRef={cardRef}
+        cardWidth={cardWidth}
+        descriptionHtml={`<strong>${escapeHtml(name)}</strong><br>${escapeHtml(getSuitDescriptionById(id))}`}
+        dropTarget={dropTarget}
+        hasPopup
+        index={suitIndex}
+        name={name}
+        onActivate={() => {
+          if (menuRef.current?.isOpen === true) {
+            closeMenu(false);
+          } else {
+            openMenu();
+          }
+        }}
+        onDragStart={() => {
+          closeMenu(false);
+        }}
+        onDrop={(destination) => {
+          actions.onDrop(id, destination);
+        }}
+        onPreview={onPreview}
+        previewOffset={previewOffset}
       >
-        {dropTarget && (
-          <span
-            aria-hidden
-            className="tw:pointer-events-none tw:absolute tw:inset-0 tw:border-2 tw:border-dashed tw:border-green tw:bg-green/10"
-            data-deck-placeholder
-            style={{ borderRadius: cardWidth * CARD_CORNER_PER_WIDTH }}
-          />
-        )}
-        <button
-          aria-haspopup="dialog"
-          aria-label={name}
-          className={`tw:relative tw:touch-none tw:select-none tw:border-none tw:bg-transparent tw:p-0 tw:leading-none ${offset === undefined ? "tw:cursor-grab tw:hover:-translate-y-[2px]" : "tw:z-10 tw:cursor-grabbing tw:opacity-80"}`}
-          data-deck-index={suitIndex}
-          onClick={(event) => {
-            if (suppressClick.current && event.detail !== 0) {
-              suppressClick.current = false;
-              return;
-            }
-            if (menuRef.current?.isOpen === true) {
-              closeMenu(false);
-            } else {
-              openMenu();
-            }
-          }}
-          onLostPointerCapture={endDrag}
-          onPointerCancel={endDrag}
-          onPointerDown={(event) => {
-            if (!event.isPrimary || event.button !== 0) {
-              return;
-            }
-            suppressClick.current = false;
-            pointer.current = {
-              id: event.pointerId,
-              x: event.clientX,
-              y: event.clientY,
-              dragging: false,
-              target: undefined,
-            };
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            const press = pointer.current;
-            if (press === undefined || press.id !== event.pointerId) {
-              return;
-            }
-            const x = event.clientX - press.x;
-            const y = event.clientY - press.y;
-            if (!press.dragging && Math.hypot(x, y) < DECK_DRAG_DISTANCE) {
-              return;
-            }
-            if (!press.dragging) {
-              press.dragging = true;
-              suppressClick.current = true;
-              closeMenu(false);
-              resumeHover.current = pauseHoverTooltips();
-            }
-            setOffset({
-              x,
-              y,
-            });
-            // Use the slots, rather than the translated card, so a drag cannot move its own target.
-            const slots =
-              event.currentTarget.parentElement!.parentElement!.querySelectorAll<HTMLElement>(
-                "[data-deck-index]",
-              );
-            const boxes = [...slots].map((slot) =>
-              slot.parentElement!.getBoundingClientRect(),
-            );
-            press.target = undefined;
-            for (const [index, box] of boxes.entries()) {
-              if (
-                event.clientX >= box.left - DECK_GAP / 2
-                && event.clientX <= box.right + DECK_GAP / 2
-                && event.clientY >= box.top
-                && event.clientY <= box.bottom
-              ) {
-                press.target = index;
-                break;
-              }
-            }
-            onPreview({
-              source: suitIndex,
-              target: press.target ?? suitIndex,
-              slots: boxes,
-            });
-          }}
-          onPointerUp={(event) => {
-            const press = pointer.current;
-            if (press === undefined || press.id !== event.pointerId) {
-              return;
-            }
-            endDrag();
-            if (press.dragging && press.target !== undefined) {
-              actions.onDrop(id, press.target);
-            }
-          }}
-          ref={cardRef}
-          style={{
-            transform: `translate(${(offset ?? previewOffset)?.x ?? 0}px, ${(offset ?? previewOffset)?.y ?? 0}px)`,
-          }}
-          type="button"
-        >
-          <SuitFace
-            cardWidth={cardWidth}
-            suitIndex={suitIndex}
-            variant={variant}
-          />
-        </button>
-      </span>
+        <SuitFace
+          cardWidth={cardWidth}
+          suitIndex={suitIndex}
+          variant={variant}
+        />
+      </BuilderDragCard>
       {createPortal(
         <SuitMenu
           actions={actions}
