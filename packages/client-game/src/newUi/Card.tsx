@@ -35,6 +35,7 @@ import {
   getSuitAbbreviationForVariant,
   getSuitAbbreviations,
 } from "../abbreviations.ts";
+import { getCardCornerColors } from "../cardCornerColors.ts";
 import { getDeceptiveRank, getRankLabelFill } from "../rankLabelColors.ts";
 import { AnimalEmoji } from "./AnimalEmoji.tsx";
 import type { BrushGlyph } from "./brushGlyphs.ts";
@@ -2540,10 +2541,10 @@ function getPointBetween(
 }
 
 /**
- * Triangles in the top-right and bottom-left corners of a card of a suit that several colors touch,
- * such as "Tangerine", with a slice of each color, as on the classic screen. They show the colors
- * that touch the card without a look at the suit's notes. One line runs along the long side of each
- * triangle, so that the slices read as one shape.
+ * Triangles in the top-right and bottom-left corners, with a slice of each color, as on the classic
+ * screen. Expert cards also use these slices for a custom set of one or more clue colors. They show
+ * the colors that touch the card without a look at the suit's notes. One line runs along the long
+ * side of each triangle, so that the slices read as one shape.
  */
 function DualColorTriangles({
   colors,
@@ -2789,6 +2790,8 @@ export function CardFace({
 }: CardFaceProps): React.JSX.Element {
   const suit = suitIndex === undefined ? undefined : variant.suits[suitIndex];
   const faceColors = getFaceColors(variant, suit, rank, colorblindMode);
+  const cornerColors =
+    suit === undefined ? [] : getCardCornerColors(variant, suit, rank);
   // A card of known rank and unknown suit shows a question mark for its suit, as on the classic
   // screen.
   let suitLetter: string | undefined;
@@ -2930,10 +2933,10 @@ export function CardFace({
         opacity: trash ? TRASH_CARD_OPACITY : 1,
       }}
     >
-      {suit !== undefined && suit.clueColors.length > 1 && (
+      {!showsBack && cornerColors.length > 0 && (
         <DualColorTriangles
           colorblindMode={colorblindMode}
-          colors={suit.clueColors}
+          colors={cornerColors}
           width={width}
         />
       )}

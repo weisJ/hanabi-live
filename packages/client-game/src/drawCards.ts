@@ -30,6 +30,7 @@ import {
 } from "@hanabi-live/game";
 import { assertDefined, assertNotNull } from "complete-common";
 import { getSuitAbbreviationForVariant } from "./abbreviations.ts";
+import { getCardCornerColors } from "./cardCornerColors.ts";
 import { CARD_CENTER, RANK_FONT_FAMILY } from "./constants.ts";
 import { drawStylizedRank } from "./drawStylizedRank.ts";
 import { getDeceptiveRank, getRankLabelFill } from "./rankLabelColors.ts";
@@ -248,8 +249,15 @@ export function drawCards(
         drawCardBackground(ctx);
       }
 
-      // Make the special corners on the cards for dual-color suits.
-      drawDualColorTriangles(ctx, suit.clueColors);
+      // Reuse the suit's corner slices for this card's expert color matches.
+      drawDualColorTriangles(
+        ctx,
+        getCardCornerColors(
+          variant,
+          suit,
+          typeof rank === "number" ? rank : undefined,
+        ),
+      );
 
       // Draw the background and the borders around the card.
       drawCardBase(ctx, suit, rank, variant, colorblindMode);
@@ -628,7 +636,7 @@ function drawDualColorTriangles(
   clueColors: readonly Color[],
 ) {
   const count = clueColors.length;
-  if (count < 2) {
+  if (count === 0) {
     return;
   }
 
