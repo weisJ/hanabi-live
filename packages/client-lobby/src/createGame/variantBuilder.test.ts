@@ -311,6 +311,18 @@ describe("variant builder", () => {
 });
 
 describe("expert builder", () => {
+  test("derives available clues without losing zero-copy card mappings", () => {
+    let choice = enterExpertMode(FIVE_SUITS);
+    for (const rank of [2, 3, 4, 5]) {
+      choice = setExpertCard(choice, 0, rank, { clueColors: [] });
+    }
+    const absent = setExpertCard(choice, 0, 1, { copies: 0 });
+    expect(absent.expert?.clueColors).not.toContain("Red");
+    expect(absent.expert?.suits[0]?.cards[0]?.clueColors).toEqual(["Red"]);
+    const restored = setExpertCard(absent, 0, 1, { copies: 1 });
+    expect(restored.expert?.clueColors).toContain("Red");
+  });
+
   test("carries rank settings over and returns to the same normal recipe", () => {
     const original = getChoice("r-y-g-b-p_1pi_3crit_2abundant");
     const expanded = enterExpertMode(original);

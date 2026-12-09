@@ -33,6 +33,18 @@ export const EVEN_RANK_CLUE = 2;
 export const MAX_CLUES = 8;
 export const MAX_STRIKES = 3;
 export const EXPERT_RECIPE_SEPARATOR = "~";
+export const EXPERT_COLOR_CODES = [
+  ["Red", "R"],
+  ["Yellow", "Y"],
+  ["Green", "G"],
+  ["Blue", "B"],
+  ["Purple", "P"],
+  ["Teal", "T"],
+  ["Black", "Bl"],
+  ["Pink", "Pi"],
+  ["Brown", "Br"],
+  ["Orange", "O"],
+] as const;
 export const MAX_DECK_SIZE = 120;
 export const DEFAULT_CARD_RANKS = [1, 2, 3, 4, 5] as const;
 

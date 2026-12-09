@@ -1,9 +1,13 @@
 //! The name of each variant, which the server makes from its recipe.
 
-use crate::catalog::recipe_catalog_suit;
-use anyhow::Result;
+use crate::catalog::{
+    build_variant, does_card_match_clue, num_copies_of_card, recipe_catalog_suit,
+};
+use crate::{ClueType, int};
+use anyhow::{Result, ensure};
 use hanabi_protocol::{
-    NORMAL_SUIT_IDS, RankModifier, RankRule, Recipe, RecipeFlag, RecipeSuit, SuitFlag,
+    EXPERT_COLOR_CODES, ExpertRules, ExpertSuit, MAX_RANK, MIN_RANK, NORMAL_SUIT_IDS, RankModifier,
+    RankRule, Recipe, RecipeFlag, RecipeSuit, SuitFlag,
 };
 
 /// The sets of suits that a name calls by one name, such as "Matryoshka" for Ruby, Yam, and Geas.
@@ -230,6 +234,213 @@ fn named_normal_suits(recipe: &Recipe) -> Result<bool> {
 /// The name of the rules that together blind both kinds of clue.
 const TOTALLY_BLIND: &str = "Totally Blind";
 
+fn expert_color_code(colors: &[String]) -> Result<String> {
+    ensure!(
+        colors
+            .iter()
+            .all(|color| EXPERT_COLOR_CODES.iter().any(|(name, _)| color == name)),
+        "An expert card has an unknown clue color."
+    );
+    Ok(EXPERT_COLOR_CODES
+        .iter()
+        .filter(|(name, _)| colors.iter().any(|color| color == name))
+        .map(|(_, code)| *code)
+        .collect())
+}
+
+/// Expand the normal suits once, before replacing any card rules.
+fn normal_expert_suits(base: &Recipe) -> Result<Vec<ExpertSuit>> {
+    let normal_base = Recipe {
+        suits: base.suits.clone(),
+        ranks: Vec::new(),
+        flags: Vec::new(),
+        expert: None,
+    };
+    let variant = build_variant(&normal_base.to_string(), 0, "Expert baseline")?;
+    variant
+        .suits
+        .iter()
+        .enumerate()
+        .map(|(index, suit)| {
+            let mut ranks: Vec<i32> = (MIN_RANK..=MAX_RANK).collect();
+            if suit.reversed {
+                ranks.reverse();
+            }
+            Ok(ExpertSuit {
+                cards: ranks
+                    .into_iter()
+                    .map(|rank| {
+                        let mut clue_colors = variant
+                            .clue_colors
+                            .iter()
+                            .enumerate()
+                            .filter(|(color, _)| {
+                                does_card_match_clue(
+                                    &variant,
+                                    ClueType::Color,
+                                    int(*color),
+                                    index,
+                                    rank,
+                                )
+                            })
+                            .map(|(_, color)| color.clone())
+                            .collect::<Vec<_>>();
+                        clue_colors.sort();
+                        Ok(hanabi_protocol::ExpertCard {
+                            rank: rank.try_into()?,
+                            copies: num_copies_of_card(&variant, suit, rank),
+                            inverted: variant.is_inverted(index, rank),
+                            clue_colors,
+                            clue_ranks: variant
+                                .clue_ranks
+                                .iter()
+                                .copied()
+                                .filter(|clue| {
+                                    does_card_match_clue(
+                                        &variant,
+                                        ClueType::Rank,
+                                        *clue,
+                                        index,
+                                        rank,
+                                    )
+                                })
+                                .map(TryInto::try_into)
+                                .collect::<Result<Vec<_>, _>>()?,
+                        })
+                    })
+                    .collect::<Result<Vec<_>>>()?,
+            })
+        })
+        .collect()
+}
+
+fn expert_suit_settings(actual: &ExpertSuit, normal: &ExpertSuit) -> Result<String> {
+    if actual == normal {
+        return Ok(String::new());
+    }
+    let mut candidates = std::collections::BTreeSet::from([String::new()]);
+    for (index, card) in actual.cards.iter().enumerate() {
+        if !actual.cards.iter().enumerate().any(|(other_index, other)| {
+            other_index != index && other.clue_colors == card.clue_colors
+        }) {
+            continue;
+        }
+        let colors = expert_color_code(&card.clue_colors)?;
+        candidates.insert(if colors.is_empty() {
+            "-".to_owned()
+        } else {
+            colors
+        });
+    }
+    let order = actual
+        .cards
+        .iter()
+        .map(|card| card.rank.to_string())
+        .collect::<String>();
+    let standard_order = (MIN_RANK..=MAX_RANK)
+        .map(|rank| rank.to_string())
+        .collect::<String>();
+    let order = if order == standard_order {
+        String::new()
+    } else {
+        order
+    };
+    let mut cards = actual.cards.iter().collect::<Vec<_>>();
+    cards.sort_by_key(|card| card.rank);
+    let mut best: Option<String> = None;
+    for shared in candidates {
+        let mut overrides = Vec::new();
+        for card in &cards {
+            let rank = i32::from(card.rank);
+            let default_copies = match rank {
+                MIN_RANK => 3,
+                MAX_RANK => 1,
+                _ => 2,
+            };
+            let colors = expert_color_code(&card.clue_colors)?;
+            let normal_card = normal
+                .cards
+                .iter()
+                .find(|other| other.rank == card.rank)
+                .expect("Each expert suit has every rank.");
+            let default_colors = if shared.is_empty() {
+                expert_color_code(&normal_card.clue_colors)?
+            } else if shared == "-" {
+                String::new()
+            } else {
+                shared.clone()
+            };
+            let same_colors = colors == default_colors;
+            let same_rank = card.clue_ranks.len() == 1 && i32::from(card.clue_ranks[0]) == rank;
+            if card.copies == default_copies && !card.inverted && same_colors && same_rank {
+                continue;
+            }
+            let copies = if card.copies == default_copies {
+                String::new()
+            } else {
+                format!("x{}", card.copies)
+            };
+            let clues = if same_colors && same_rank {
+                String::new()
+            } else {
+                let ranks = if same_rank {
+                    String::new()
+                } else {
+                    format!(
+                        ":{}",
+                        card.clue_ranks
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<String>()
+                    )
+                };
+                format!(":{}{ranks}", if same_colors { "-" } else { &colors })
+            };
+            overrides.push(format!(
+                "{}{copies}{}{clues}",
+                card.rank,
+                if card.inverted { "!" } else { "" }
+            ));
+        }
+        let mut fields = vec![shared, order.clone(), overrides.join(",")];
+        while fields.last().is_some_and(String::is_empty) {
+            fields.pop();
+        }
+        let settings = format!("[{}]", fields.join("|"));
+        if best
+            .as_ref()
+            .is_none_or(|other| (settings.len(), &settings) < (other.len(), other))
+        {
+            best = Some(settings);
+        }
+    }
+    Ok(best.expect("Inherited colors are always a candidate."))
+}
+
+fn expert_name(base: &Recipe, expert: &ExpertRules) -> Result<String> {
+    let normal = normal_expert_suits(base)?;
+    let suits = base
+        .suits
+        .iter()
+        .zip(&expert.suits)
+        .zip(normal)
+        .map(|((suit, actual), normal)| {
+            let base = Recipe {
+                suits: vec![suit.clone()],
+                ranks: Vec::new(),
+                flags: Vec::new(),
+                expert: None,
+            }
+            .to_string();
+            Ok(format!("{base}{}", expert_suit_settings(actual, &normal)?))
+        })
+        .collect::<Result<Vec<_>>>()?
+        .join("-");
+    let base_text = base.to_string();
+    let suffix = base_text.find('_').map_or("", |index| &base_text[index..]);
+    Ok(format!("Expert {suits}{suffix}"))
+}
+
 /// The name of the variant that a recipe describes. It names the game rules in the order of the
 /// recipe, then the rank rules, then each suit other than the normal ones, then the number of
 /// suits unless it is `USUAL_SUITS`, such as "Throw It in a Hole & Pink-Ones & Black & Rainbow (6
@@ -240,13 +451,9 @@ const TOTALLY_BLIND: &str = "Totally Blind";
 /// Number Blind together are "Totally Blind", a set of `SUIT_SETS` takes its one name, and the
 /// default recipe is "No Variant".
 pub fn recipe_name(recipe: &str) -> Result<String> {
-    if recipe.parse::<Recipe>()?.expert.is_some() {
-        let hash = recipe
-            .bytes()
-            .fold(14_695_981_039_346_656_037_u64, |hash, byte| {
-                (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
-            });
-        return Ok(format!("Expert ({hash:016x})"));
+    let mut parsed = recipe.parse::<Recipe>()?;
+    if let Some(expert) = parsed.expert.take() {
+        return expert_name(&parsed, &expert);
     }
     let canonical = crate::catalog::canonical_recipe(recipe)?;
     if canonical != recipe {
@@ -330,6 +537,103 @@ pub fn recipe_name(recipe: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn expert_rules(base: &Recipe) -> ExpertRules {
+        let suits = normal_expert_suits(base).unwrap();
+        let mut clue_colors = suits
+            .iter()
+            .flat_map(|suit| &suit.cards)
+            .flat_map(|card| card.clue_colors.clone())
+            .collect::<Vec<_>>();
+        clue_colors.sort();
+        clue_colors.dedup();
+        ExpertRules {
+            clue_colors,
+            clue_ranks: (MIN_RANK..=MAX_RANK)
+                .map(|rank| rank.try_into().unwrap())
+                .collect(),
+            suits,
+        }
+    }
+
+    #[test]
+    fn names_the_compact_expert_examples() {
+        let mut recipe: Recipe = "r-y-b".parse().unwrap();
+        let mut rules = expert_rules(&recipe);
+        rules.suits[0].cards[2].copies = 1;
+        rules.suits[0].cards[3].inverted = true;
+        rules.suits[0].cards[4].copies = 2;
+        rules.suits[0].cards[4].inverted = true;
+        for card in &mut rules.suits[1].cards {
+            card.clue_colors = vec!["Blue".to_owned(), "Yellow".to_owned()];
+        }
+        rules.suits[1].cards[3].clue_colors =
+            vec!["Blue".to_owned(), "Red".to_owned(), "Yellow".to_owned()];
+        rules.suits[1].cards[3].clue_ranks = (MIN_RANK..MAX_RANK)
+            .map(|rank| rank.try_into().unwrap())
+            .collect();
+        rules.suits[2].cards[0].inverted = true;
+        recipe.expert = Some(rules);
+        assert_eq!(
+            recipe_name(&recipe.to_string()).unwrap(),
+            "Expert r[||3x1,4!,5x2!]-y[YB||4:RYB:1234]-b[||1!]"
+        );
+
+        let mut recipe: Recipe = "r-y-g-b-p-ra".parse().unwrap();
+        let mut rules = expert_rules(&recipe);
+        rules.suits[1].cards.swap(1, 3);
+        recipe.expert = Some(rules);
+        assert_eq!(
+            recipe_name(&recipe.to_string()).unwrap(),
+            "Expert r-y[|14325]-g-b-p-ra"
+        );
+    }
+
+    #[test]
+    fn shares_color_hints_only_when_another_rank_uses_them() {
+        let mut recipe: Recipe = "r-y-g-b-p-ra".parse().unwrap();
+        let mut rules = expert_rules(&recipe);
+        let colors = [
+            vec![],
+            vec!["Green", "Yellow"],
+            vec!["Blue", "Green"],
+            vec!["Blue", "Purple"],
+            vec!["Purple", "Red"],
+        ];
+        for (card, colors) in rules.suits[5].cards.iter_mut().zip(colors) {
+            card.clue_colors = colors.into_iter().map(str::to_owned).collect();
+        }
+        recipe.expert = Some(rules);
+        assert_eq!(
+            recipe_name(&recipe.to_string()).unwrap(),
+            "Expert r-y-g-b-p-ra[||1:,2:YG,3:GB,4:BP,5:RP]"
+        );
+        recipe.expert.as_mut().unwrap().suits[5].cards[4].clue_colors =
+            vec!["Blue".to_owned(), "Purple".to_owned()];
+        assert_eq!(
+            recipe_name(&recipe.to_string()).unwrap(),
+            "Expert r-y-g-b-p-ra[BP||1:,2:YG,3:GB]"
+        );
+    }
+
+    #[test]
+    fn keeps_default_suit_rules_and_can_replace_them() {
+        for base in ["r", "r.rev", "r.dark", "r-or", "r-pi", "r-pr"] {
+            let mut recipe: Recipe = base.parse().unwrap();
+            recipe.expert = Some(expert_rules(&recipe));
+            assert_eq!(
+                recipe_name(&recipe.to_string()).unwrap(),
+                format!("Expert {base}")
+            );
+        }
+        let mut recipe: Recipe = "or".parse().unwrap();
+        let mut rules = expert_rules(&recipe);
+        for card in &mut rules.suits[0].cards {
+            card.inverted = false;
+        }
+        recipe.expert = Some(rules);
+        assert_eq!(recipe_name(&recipe.to_string()).unwrap(), "Expert or[]");
+    }
 
     #[test]
     fn distinguishes_ordered_recipes_without_changing_existing_names() {

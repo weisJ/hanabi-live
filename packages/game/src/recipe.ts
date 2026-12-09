@@ -4,6 +4,7 @@
 // a recipe uses this one, so that none of them can read a recipe in another way.
 
 import type { z } from "zod";
+import { normalizeExpertRules } from "./expertRules.ts";
 import {
   EXPERT_RECIPE_SEPARATOR,
   expertRulesSchema,
@@ -219,8 +220,13 @@ export function parseRecipe(recipe: string): Recipe {
       expert.suits.some((suit) =>
         suit.cards.some(
           (card) =>
-            card.clueColors.some((color) => !expert.clueColors.includes(color))
-            || card.clueRanks.some((rank) => !expert.clueRanks.includes(rank)),
+            card.copies > 0
+            && (card.clueColors.some(
+              (color) => !expert.clueColors.includes(color),
+            )
+              || card.clueRanks.some(
+                (rank) => !expert.clueRanks.includes(rank),
+              )),
         ),
       )
     ) {
@@ -268,9 +274,10 @@ export function formatRecipe(recipe: Recipe): string {
 
 /** Canonical JSON as UTF-8 hex keeps expert recipes safe in URLs and existing recipe fields. */
 function encodeExpert(expert: ExpertRules): string {
+  const clues = normalizeExpertRules(expert);
   const canonical: ExpertRules = {
-    clueColors: sortedExpertClues(expert.clueColors),
-    clueRanks: sortedExpertClues(expert.clueRanks),
+    clueColors: clues.clueColors,
+    clueRanks: clues.clueRanks,
     suits: expert.suits.map((suit) => ({
       cards: suit.cards.map((card) => ({
         rank: card.rank,

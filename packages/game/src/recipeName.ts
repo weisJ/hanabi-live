@@ -2,6 +2,7 @@
 // variant the same name.
 
 import { ReadonlyMap, ReadonlySet } from "complete-common";
+import { getExpertName, getExpertNameRecipe } from "./expertName.ts";
 import {
   DEFAULT_VARIANT_NAME,
   DEFAULT_VARIANT_RECIPE,
@@ -192,12 +193,7 @@ function inSet(suit: RecipeSuit): boolean {
 export function getRecipeName(recipe: string): string {
   const parsed = parseRecipe(recipe);
   if (parsed.expert !== undefined) {
-    let hash = 0xcb_f2_9c_e4_84_22_23_25n;
-    for (const byte of new TextEncoder().encode(recipe)) {
-      // eslint-disable-next-line no-bitwise -- FNV-1a hashes each byte with XOR.
-      hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x1_00_00_00_01_b3n);
-    }
-    return `Expert (${hash.toString(16).padStart(16, "0")})`;
+    return getExpertName(parsed);
   }
   const canonical = formatRecipe({
     ...parsed,
@@ -522,12 +518,15 @@ function getNamedDeck(
 
 /**
  * The recipe of a variant's name, the reverse of `getRecipeName`, or `undefined` when the text is
- * not a name. It ignores case and the spaces around each part. The name can list its parts in any
- * order, but the recipe has its rules in the usual order. Its suits are the normal suits that fill
- * the deck (see `getNamedDeck`), then the named suits in the order of the name. The server checks
- * that the recipe makes a game.
+ * not a name. Ordinary names ignore case and the spaces around each part. The name can list its
+ * parts in any order, but the recipe has its rules in the usual order. Its suits are the normal
+ * suits that fill the deck (see `getNamedDeck`), then the named suits in the order of the name. The
+ * server checks that the recipe makes a game.
  */
 export function getNameRecipe(name: string): string | undefined {
+  if (name.trim().startsWith("Expert ")) {
+    return getExpertNameRecipe(name.trim());
+  }
   const text = name.trim().toLowerCase();
   const ordered = /^(?<name>.+) \[(?<recipe>[-.0-9_a-z]+)\]$/u.exec(
     text,
