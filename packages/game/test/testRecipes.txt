@@ -2,7 +2,6 @@ r-y-g-b-p-t
 r-y-g-b
 r-y-g
 r-y-g-b-bk
-r-y-g-b-p-ra
 r-y-g-b-p-br
 r-y-nu
 r-y-g-b-p-or
@@ -18,7 +17,7 @@ r-y-g-b-p-t_1pi
 r-y-g-b-p-t_1wh
 r-y-g-b-pi_1de
 r-y-g-b-p-pr_5br
-peach-cardinal-lime-cyan-indigo-ra
+peach-lime-cyan-indigo-cardinal-ra
 r-y-g-b-p-t_4crit_1scarce
 r-y-g-b-p-t_starved
 r-y-g-b-p-or_starved

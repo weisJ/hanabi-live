@@ -472,6 +472,8 @@ pub(crate) fn recipe_catalog_suit(id: &str) -> Result<(usize, &'static CatalogSu
         .ok_or_else(|| anyhow!("Unknown suit ID: {id}"))
 }
 
+pub(crate) const DUAL_COLOR_FIVE: &[&str] = &["peach", "lime", "cyan", "indigo", "cardinal"];
+
 /// A recipe with its suits in the canonical order (see `suit_order`). Every variant's recipe is
 /// ordered. This sort is only for names and optional gameplay-equivalent suggestions.
 pub fn canonical_recipe(recipe: &str) -> Result<String> {
@@ -484,6 +486,22 @@ pub fn canonical_recipe(recipe: &str) -> Result<String> {
     let mut suits: Vec<_> = keys.into_iter().zip(recipe.suits).collect();
     suits.sort_by_key(|(key, _)| *key);
     recipe.suits = suits.into_iter().map(|(_, suit)| suit).collect();
+    // Put Cardinal at the end of the five-suit Dual-Color deck, closing the color wheel.
+    let plain_position = |id: &str| {
+        recipe
+            .suits
+            .iter()
+            .position(|suit| suit.id == id && suit.flags.is_empty())
+    };
+    if DUAL_COLOR_FIVE
+        .iter()
+        .all(|id| plain_position(id).is_some())
+        && let (Some(cardinal), Some(indigo)) =
+            (plain_position("cardinal"), plain_position("indigo"))
+    {
+        let cardinal = recipe.suits.remove(cardinal);
+        recipe.suits.insert(indigo, cardinal);
+    }
     Ok(recipe.to_string())
 }
 

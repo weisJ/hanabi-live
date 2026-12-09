@@ -59,6 +59,14 @@ export const RECIPE_FLAG_NAMES = {
 
 const NORMAL_SUITS = new ReadonlySet<string>(NORMAL_SUIT_IDS);
 
+const DUAL_COLOR_FIVE = [
+  "peach",
+  "lime",
+  "cyan",
+  "indigo",
+  "cardinal",
+] as const;
+
 /**
  * The sets of suits that a name calls by one name, such as "Matryoshka" for Ruby, Yam, and Geas. A
  * deck takes the name when its suits from these sets are exactly one of them and it has no normal
@@ -83,7 +91,7 @@ const SUIT_SETS = [
   ["Matryoshka", ["ruby", "yam", "geas", "beatnik", "plum"]],
   ["Matryoshka", ["ruby", "yam", "geas", "beatnik", "plum", "taupe"]],
   ["Dual-Color", ["peach", "gold", "lime"]],
-  ["Dual-Color", ["peach", "cardinal", "lime", "cyan", "indigo"]],
+  ["Dual-Color", DUAL_COLOR_FIVE],
   ["Dual-Color", ["peach", "gold", "magenta", "lime", "jade", "cyan"]],
 ] as const satisfies ReadonlyArray<readonly [string, readonly string[]]>;
 
@@ -135,6 +143,17 @@ function canonicalSuitOrder(
     const [groupB, indexB] = key(b);
     return groupA === groupB ? indexA - indexB : groupA - groupB;
   });
+  // The five-suit Dual-Color deck follows the color wheel, with Cardinal closing the loop.
+  const hasPlainSuit = (id: string) =>
+    ordered.some((suit) => suit.id === id && suit.flags.length === 0);
+  if (DUAL_COLOR_FIVE.every(hasPlainSuit)) {
+    const cardinalIndex = ordered.findIndex(({ id }) => id === "cardinal");
+    const indigoIndex = ordered.findIndex(({ id }) => id === "indigo");
+    const [cardinal] = ordered.splice(cardinalIndex, 1);
+    if (cardinal !== undefined) {
+      ordered.splice(indigoIndex, 0, cardinal);
+    }
+  }
   return ordered;
 }
 
