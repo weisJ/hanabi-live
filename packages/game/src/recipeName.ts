@@ -144,8 +144,9 @@ function canonicalSuitOrder(
     return groupA === groupB ? indexA - indexB : groupA - groupB;
   });
   // The five-suit Dual-Color deck follows the color wheel, with Cardinal closing the loop.
-  const hasPlainSuit = (id: string) =>
-    ordered.some((suit) => suit.id === id && suit.flags.length === 0);
+  function hasPlainSuit(id: string): boolean {
+    return ordered.some((suit) => suit.id === id && suit.flags.length === 0);
+  }
   if (DUAL_COLOR_FIVE.every(hasPlainSuit)) {
     const cardinalIndex = ordered.findIndex(({ id }) => id === "cardinal");
     const indigoIndex = ordered.findIndex(({ id }) => id === "indigo");
@@ -190,6 +191,14 @@ function inSet(suit: RecipeSuit): boolean {
  */
 export function getRecipeName(recipe: string): string {
   const parsed = parseRecipe(recipe);
+  if (parsed.expert !== undefined) {
+    let hash = 0xcb_f2_9c_e4_84_22_23_25n;
+    for (const byte of new TextEncoder().encode(recipe)) {
+      // eslint-disable-next-line no-bitwise -- FNV-1a hashes each byte with XOR.
+      hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x1_00_00_00_01_b3n);
+    }
+    return `Expert (${hash.toString(16).padStart(16, "0")})`;
+  }
   const canonical = formatRecipe({
     ...parsed,
     suits: canonicalSuitOrder(parsed.suits),

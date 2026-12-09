@@ -25,10 +25,13 @@ export function isCardInverted(
   suitIndex: SuitIndex,
   rank: Rank,
 ): boolean {
-  return (
-    variant.suits[suitIndex]?.inverted === true
-    || getSpecialRank(variant, rank)?.inverted === true
-  );
+  const card = variant.expert?.suits
+    .at(suitIndex)
+    ?.cards.find((candidate) => candidate.rank === rank);
+  return card === undefined
+    ? variant.suits[suitIndex]?.inverted === true
+        || getSpecialRank(variant, rank)?.inverted === true
+    : card.inverted;
 }
 
 export function isColorMute(variant: Variant): boolean {
@@ -40,5 +43,8 @@ export function isNumberMute(variant: Variant): boolean {
 }
 
 export function hasReversedSuits(variant: Variant): boolean {
-  return variant.upOrDown || variant.suits.some((suit) => suit.reversed);
+  return (
+    variant.expert === undefined
+    && (variant.upOrDown || variant.suits.some((suit) => suit.reversed))
+  );
 }

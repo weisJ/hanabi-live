@@ -94,6 +94,19 @@ pub(crate) fn remove_card(state: &mut EngineState, player: usize, order: usize) 
 fn needed_ranks(state: &EngineState, suit: usize) -> Vec<i32> {
     let v = variant_for(state);
     let stack = state.stacks[suit];
+    if let Some(order) = v.play_order(suit) {
+        let next = stack.map_or(Some(0), |rank| {
+            order
+                .iter()
+                .position(|item| *item == rank)
+                .map(|index| index + 1)
+        });
+        return next
+            .and_then(|index| order.get(index))
+            .copied()
+            .into_iter()
+            .collect();
+    }
     let direction = state.play_stack_directions[suit];
     if v.has_reversed_suits() {
         return match direction {
@@ -136,6 +149,15 @@ pub(crate) fn try_play(state: &mut EngineState, order: usize) -> bool {
     let rank = card.rank;
     let stack = state.stacks[suit];
     let direction = state.play_stack_directions[suit];
+    if let Some(sequence) = v.play_order(suit) {
+        if !needed_ranks(state, suit).contains(&rank) {
+            return false;
+        }
+        if sequence.last() == Some(&rank) {
+            state.play_stack_directions[suit] = StackDirection::Finished;
+        }
+        return true;
+    }
     if v.sudoku {
         if let (Some(stack), Some(start)) = (stack, state.stack_starts[suit]) {
             if direction == StackDirection::Finished
@@ -244,6 +266,19 @@ fn best_assignment(scores: &[Vec<i32>], free: &[i32], index: usize) -> i32 {
 }
 pub fn calculate_max_score(state: &EngineState) -> i32 {
     let v = variant_for(state);
+    if v.expert.is_some() {
+        return (0..v.suits.len())
+            .map(|suit| {
+                let available = available_ranks(state, suit);
+                int(v
+                    .play_order(suit)
+                    .unwrap_or_default()
+                    .iter()
+                    .take_while(|rank| available.contains(rank))
+                    .count())
+            })
+            .sum();
+    }
     if v.sudoku && !v.has_reversed_suits() {
         let mut independent = 0;
         let mut unassigned = vec![];
@@ -298,4 +333,76 @@ pub fn has_remaining_play(state: &EngineState) -> bool {
                 && !card.cannot_be_played
         })
     })
+}
+
+#[cfg(test)]
+mod expert_tests {
+    use super::*;
+    use crate::{
+        GameSetup, Interpretation, Options, add_variant, create_game, variant_from_recipe,
+    };
+
+    #[test]
+    fn expert_order_skips_absent_ranks_and_finishes_at_its_last_card() {
+        let recipe = serde_json::from_str::<serde_json::Value>(include_str!(
+            "../../protocol/fixtures/recipes.json"
+        ))
+        .unwrap()["valid"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let variant =
+            add_variant(variant_from_recipe(&recipe, 80_001, "Expert rules test").unwrap())
+                .unwrap();
+        assert_eq!(variant.max_score, 4);
+        assert!(variant.is_inverted(0, 3));
+        assert!(!does_card_match_clue(
+            variant,
+            crate::ClueType::Rank,
+            3,
+            0,
+            3
+        ));
+        assert!(does_card_match_clue(
+            variant,
+            crate::ClueType::Rank,
+            5,
+            0,
+            1
+        ));
+        let mut state = create_game(GameSetup {
+            options: Options {
+                variant_id: variant.id,
+                ..Options::default()
+            },
+            player_names: vec!["Alice".to_owned(), "Bob".to_owned()],
+            seed: Some("expert".to_owned()),
+            deck: None,
+            interpretation: Interpretation::Live,
+        })
+        .unwrap();
+        assert_eq!(calculate_max_score(&state), 4);
+        assert_eq!(needed_ranks(&state, 0), vec![3]);
+        for rank in [3, 1, 5, 4] {
+            let order = state
+                .deck
+                .iter()
+                .position(|card| card.rank == rank)
+                .unwrap();
+            assert!(try_play(&mut state, order));
+            state.stacks[0] = Some(rank);
+        }
+        assert_eq!(needed_ranks(&state, 0), [] as [i32; 0]);
+        assert_eq!(state.play_stack_directions[0], StackDirection::Finished);
+        for card in &mut state.deck {
+            if card.rank == 5 {
+                card.discarded = true;
+            }
+        }
+        assert_eq!(calculate_max_score(&state), 2);
+    }
 }

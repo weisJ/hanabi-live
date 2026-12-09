@@ -32,6 +32,9 @@ export function getRankLabelFill(
   suit: Suit,
   rank: Rank | undefined,
 ): RankLabelFill | undefined {
+  if (variant.expert !== undefined) {
+    return undefined;
+  }
   const specialRank =
     rank === undefined ? undefined : getSpecialRank(variant, rank);
 
@@ -145,15 +148,19 @@ export function getDeceptiveRank(
   rank: Rank | undefined,
 ): Rank | undefined {
   const deceptive =
-    rank !== undefined && getSpecialRank(variant, rank)?.deceptive === true;
+    variant.expert === undefined
+    && rank !== undefined
+    && getSpecialRank(variant, rank)?.deceptive === true;
   return deceptive ? getDeceptiveRankOfSuit(variant, suitIndex) : undefined;
 }
 
 /** The ranks of a variant that are deceptive, from the lowest to the highest. */
 export function getDeceptiveRanks(variant: Variant): readonly Rank[] {
-  return variant.specialRanks
-    .filter((specialRank) => specialRank.deceptive)
-    .map((specialRank) => specialRank.rank);
+  return variant.expert === undefined
+    ? variant.specialRanks
+        .filter((specialRank) => specialRank.deceptive)
+        .map((specialRank) => specialRank.rank)
+    : [];
 }
 
 /**

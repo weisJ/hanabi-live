@@ -42,6 +42,8 @@ import type {
   Rank,
 } from "@hanabi-live/game";
 import {
+  DEFAULT_CARD_RANKS,
+  formatRecipe,
   getNumCopiesOfCard,
   getTotalCardsInDeck,
   getVariantByRecipe,
@@ -679,7 +681,10 @@ function getCanvasElementCenter(elementPath: ReadonlyArray<string | number>): {
 }
 
 /** Runs in the page. The center of the top card of the first play stack that has a played card. */
-function getPlayedCardCenter(): { readonly x: number; readonly y: number } {
+function getPlayedCardCenter(includeBase = false): {
+  readonly x: number;
+  readonly y: number;
+} {
   interface Rect {
     x: number;
     y: number;
@@ -699,7 +704,7 @@ function getPlayedCardCenter(): { readonly x: number; readonly y: number } {
   ).globals.elements;
   for (const stack of playStacks.values()) {
     const top = stack.children.at(-1);
-    if (top !== undefined && !top.card.isStackBase) {
+    if (top !== undefined && (includeBase || !top.card.isStackBase)) {
       const rect = top.getClientRect();
       const canvas = document.querySelector(".konvajs-content");
       if (canvas === null) {
@@ -765,6 +770,63 @@ async function playCard(page: Page, card: Locator) {
     steps: DRAG_STEPS,
   });
   await page.mouse.up();
+}
+
+/** An expert deck with an absent rank and distinct color mappings, in a five-player game. */
+const EXPERT_VARIANT_RECIPE = formatRecipe({
+  suits: ["r", "y", "g", "b", "p"].map((id) => ({
+    id,
+    flags: [],
+  })),
+  ranks: [],
+  flags: [],
+  expert: {
+    clueColors: ["Blue", "Green", "Purple", "Red", "Yellow"],
+    clueRanks: [1, 2, 3, 4, 5],
+    suits: ["Red", "Yellow", "Green", "Blue", "Purple"].map((color) => ({
+      cards: DEFAULT_CARD_RANKS.map((rank) => ({
+        rank,
+        copies: rank === 2 ? 0 : 3,
+        inverted: false,
+        clueColors: rank === 3 ? [] : [color],
+        clueRanks: [rank],
+      })),
+    })),
+  },
+});
+
+async function prepareExpertBuilder(page: Page) {
+  await clickNav(page, "create-game");
+  await page.selectOption("#create-game-variant-dropdown1", "No Variant");
+  const build = page.getByRole("button", {
+    name: "Build a variant",
+    exact: true,
+  });
+  if ((await build.getAttribute("aria-expanded")) !== "true") {
+    await build.click();
+  }
+  await page.getByText("Expert mode", { exact: true }).click();
+  const editor = page.locator("[data-expert-builder]");
+  await editor
+    .getByRole("button", {
+      name: "Remove a copy of rank 5",
+      exact: true,
+    })
+    .click();
+  await editor
+    .getByRole("button", {
+      name: "Move rank 3 earlier",
+      exact: true,
+    })
+    .click();
+  await editor
+    .getByRole("button", {
+      name: "Remove color clue Red from rank 3",
+      exact: true,
+    })
+    .click();
+  await editor.scrollIntoViewIfNeeded();
+  await settle(page);
 }
 
 /** Selects an ordered deck, with an optional suggestion, for the builder and its card menu. */
@@ -1168,6 +1230,105 @@ function getStates(): readonly State[] {
       // The form remembers its variant, which the other states need to be the default.
       cleanup: async (page) => {
         await page.selectOption("#create-game-variant-dropdown1", "No Variant");
+        await settle(page);
+      },
+    },
+    {
+      name: "create-game-expert-builder",
+      hover: async (page) => {
+        await page.locator("[data-expert-rules]").evaluate((element) => {
+          element.scrollIntoView({ block: "start" });
+        });
+      },
+      path: "/",
+      loggedIn: true,
+      isolated: true,
+      prepare: prepareExpertBuilder,
+    },
+    {
+      name: "create-game-expert-appearance-tooltip",
+      path: "/",
+      loggedIn: true,
+      isolated: true,
+      prepare: prepareExpertBuilder,
+      hover: async (page) => {
+        await hoverForTooltip(
+          page,
+          page.getByRole("button", {
+            name: "Appearance: Red",
+            exact: true,
+          }),
+        );
+      },
+    },
+    {
+      name: "create-game-expert-suit-picker",
+      hover: async (page) => {
+        await page
+          .locator('[role="dialog"][aria-label="Add a suit"]')
+          .scrollIntoViewIfNeeded();
+      },
+      path: "/",
+      loggedIn: true,
+      isolated: true,
+      prepare: async (page) => {
+        await prepareExpertBuilder(page);
+        await page
+          .getByRole("button", {
+            name: "Add a suit",
+            exact: true,
+          })
+          .click();
+        await page
+          .getByRole("dialog", {
+            name: "Add a suit",
+            exact: true,
+          })
+          .scrollIntoViewIfNeeded();
+        await settle(page);
+      },
+    },
+    {
+      name: "create-game-expert-clue-picker",
+      hover: async (page) => {
+        await page
+          .locator(
+            '[role="dialog"][aria-label="Select color clues for rank 1"]',
+          )
+          .scrollIntoViewIfNeeded();
+      },
+      path: "/",
+      loggedIn: true,
+      isolated: true,
+      prepare: async (page) => {
+        await prepareExpertBuilder(page);
+        await page
+          .getByRole("button", {
+            name: "Add a color clue to rank 1",
+            exact: true,
+          })
+          .click();
+        await page
+          .getByRole("dialog", {
+            name: "Select color clues for rank 1",
+            exact: true,
+          })
+          .scrollIntoViewIfNeeded();
+        await settle(page);
+      },
+    },
+    {
+      name: "create-game-expert-normal-warning",
+      hover: async (page) => {
+        await page.locator('[role="alertdialog"]').scrollIntoViewIfNeeded();
+      },
+      path: "/",
+      loggedIn: true,
+      isolated: true,
+      prepare: async (page) => {
+        await prepareExpertBuilder(page);
+        await page.getByText("Expert mode", { exact: true }).click();
+        await page.getByRole("alertdialog").scrollIntoViewIfNeeded();
         await settle(page);
       },
     },
@@ -1635,6 +1796,34 @@ function getStates(): readonly State[] {
     // Bob's game with five players in a variant with suits of two colors, so that each play stack
     // has a label beside it with its letter in notes and its colors. The tooltip of the first label
     // names its suit.
+    {
+      name: "classic-expert-stacks",
+      path: "/",
+      loggedIn: true,
+      isolated: true,
+      hover: async (page) => {
+        await settle(page);
+        const point = await page.evaluate(getPlayedCardCenter, true);
+        await page.mouse.move(point.x, point.y);
+        await page.locator(TOOLTIP_SELECTOR).waitFor();
+      },
+      setup: async (cast) => {
+        await cast.startBobsGame(5, { variantRecipe: EXPERT_VARIANT_RECIPE });
+        await cast.setNewUi(false);
+      },
+    },
+    {
+      name: "new-ui-expert-stacks",
+      path: "/",
+      loggedIn: true,
+      isolated: true,
+      setup: async (cast) => {
+        await cast.startBobsGame(5, { variantRecipe: EXPERT_VARIANT_RECIPE });
+      },
+      hover: async (page) => {
+        await hoverForTooltip(page, page.locator("[data-stack-slot]").first());
+      },
+    },
     {
       name: "new-ui-suit-labels",
       path: "/",
@@ -2160,7 +2349,7 @@ function getStates(): readonly State[] {
       },
       hover: async (page) => {
         await settle(page);
-        const point = await page.evaluate(getPlayedCardCenter);
+        const point = await page.evaluate(getPlayedCardCenter, false);
         await page.mouse.move(point.x, point.y);
         await page.locator(TOOLTIP_SELECTOR).waitFor();
       },

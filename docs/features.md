@@ -299,6 +299,12 @@ remaining.)
   where a dragged card will land. Each ordered recipe has its own variant and
   scores. A reordered deck has its recipe in brackets after its name, such as
   `No Variant [y-r-g-b-p]`.
+- Expert mode lets you edit each card's copy count, play order, inversion, and
+  color and number clues. Cards with zero copies are skipped. Suit appearance
+  changes only the name and art. Each suit must have a distinct appearance.
+  Switching back warns you when normal mode cannot keep the expert rules.
+- Stacks with a custom play order show the next rank. Expert stack tooltips list
+  the color and number clues that touch each rank.
 - The builder can suggest a recipe that plays the same game. Its "Apply" button
   changes your selection to that recipe. Creating a game keeps your selection.
 

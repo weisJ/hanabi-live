@@ -56,6 +56,8 @@ pub struct Variant {
     pub ranks: Vec<i32>,
     pub clue_colors: Vec<String>,
     pub clue_ranks: Vec<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expert: Option<hanabi_protocol::ExpertRules>,
     pub stack_size: i32,
     pub max_score: i32,
     /// The ranks that clues touch in a special way, in increasing order of rank.
@@ -94,14 +96,41 @@ impl Variant {
     /// Whether a play request discards the card, and a discard request plays it, as for the cards
     /// of Orange and of Orange-Ones.
     pub fn is_inverted(&self, suit_index: usize, rank: i32) -> bool {
+        if let Some(card) = self.expert_card(suit_index, rank) {
+            return card.inverted;
+        }
         self.suits[suit_index].inverted
             || self
                 .special_rank(rank)
                 .is_some_and(|special| special.inverted)
     }
 
+    pub fn expert_card(&self, suit: usize, rank: i32) -> Option<&hanabi_protocol::ExpertCard> {
+        self.expert
+            .as_ref()?
+            .suits
+            .get(suit)?
+            .cards
+            .iter()
+            .find(|card| i32::from(card.rank) == rank)
+    }
+
+    pub fn play_order(&self, suit: usize) -> Option<Vec<i32>> {
+        Some(
+            self.expert
+                .as_ref()?
+                .suits
+                .get(suit)?
+                .cards
+                .iter()
+                .filter(|card| card.copies > 0)
+                .map(|card| card.rank.into())
+                .collect(),
+        )
+    }
+
     pub fn has_reversed_suits(&self) -> bool {
-        self.up_or_down || self.suits.iter().any(|s| s.reversed)
+        self.expert.is_none() && (self.up_or_down || self.suits.iter().any(|s| s.reversed))
     }
 }
 
@@ -178,9 +207,29 @@ fn variant(entry: CatalogVariant, suits: &HashMap<String, Suit>) -> Variant {
         id: entry.id.get(),
         recipe: entry.recipe,
         name: entry.name,
-        max_score: int(variant_suits.len()) * stack_size,
-        has_inverted: variant_suits.iter().any(|suit| suit.inverted)
-            || entry.special_ranks.iter().any(|special| special.inverted),
+        max_score: entry
+            .expert
+            .as_ref()
+            .map_or(int(variant_suits.len()) * stack_size, |expert| {
+                int(expert
+                    .suits
+                    .iter()
+                    .map(|suit| suit.cards.iter().filter(|card| card.copies > 0).count())
+                    .sum())
+            }),
+        has_inverted: entry.expert.as_ref().map_or_else(
+            || {
+                variant_suits.iter().any(|suit| suit.inverted)
+                    || entry.special_ranks.iter().any(|special| special.inverted)
+            },
+            |expert| {
+                expert
+                    .suits
+                    .iter()
+                    .any(|suit| suit.cards.iter().any(|card| card.inverted))
+            },
+        ),
+        expert: entry.expert,
         suits: variant_suits,
         ranks,
         clue_colors,
@@ -478,6 +527,9 @@ pub(crate) const DUAL_COLOR_FIVE: &[&str] = &["peach", "lime", "cyan", "indigo",
 /// ordered. This sort is only for names and optional gameplay-equivalent suggestions.
 pub fn canonical_recipe(recipe: &str) -> Result<String> {
     let mut recipe: Recipe = recipe.parse()?;
+    if recipe.expert.is_some() {
+        return Ok(recipe.to_string());
+    }
     let keys = recipe
         .suits
         .iter()
@@ -653,6 +705,14 @@ pub fn deck_size(variant: &Variant) -> usize {
 }
 
 pub fn num_copies_of_card(variant: &Variant, suit: &Suit, rank: i32) -> usize {
+    if let Some(index) = variant
+        .suits
+        .iter()
+        .position(|other| other.name == suit.name)
+        && let Some(card) = variant.expert_card(index, rank)
+    {
+        return card.copies;
+    }
     if suit.one_of_each || variant.critical_ranks.contains(&rank) {
         return 1;
     }
@@ -699,6 +759,15 @@ pub fn does_card_match_clue(
     let Some(suit) = variant.suits.get(suit_index) else {
         return false;
     };
+    if let Some(card) = variant.expert_card(suit_index, rank) {
+        return match clue_type {
+            ClueType::Color => usize::try_from(value)
+                .ok()
+                .and_then(|index| variant.clue_colors.get(index))
+                .is_some_and(|color| card.clue_colors.contains(color)),
+            ClueType::Rank => card.clue_ranks.iter().any(|clue| i32::from(*clue) == value),
+        };
+    }
     match clue_type {
         ClueType::Color => {
             let Some(color) = usize::try_from(value)

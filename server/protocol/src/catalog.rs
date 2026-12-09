@@ -175,6 +175,32 @@ pub struct VariantRules {
     pub colors: Vec<CatalogColor>,
 }
 
+/// The complete rules of an expert deck. Card order is play order; zero-copy cards are skipped.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExpertRules {
+    pub clue_colors: Vec<String>,
+    pub clue_ranks: Vec<ClueRank>,
+    pub suits: Vec<ExpertSuit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExpertSuit {
+    pub cards: Vec<ExpertCard>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExpertCard {
+    pub rank: CardRank,
+    #[schemars(with = "u32", range(min = 0, max = MAX_DECK_SIZE))]
+    pub copies: usize,
+    pub inverted: bool,
+    pub clue_colors: Vec<String>,
+    pub clue_ranks: Vec<ClueRank>,
+}
+
 catalog_entry! {
     /// A variant's rules, as the engine makes them from its recipe. This is similar to `Variant`,
     /// but it only has primitive types.
@@ -194,6 +220,8 @@ catalog_entry! {
         /// Suit names, which may end in " Reversed".
         #[schemars(length(min = 1))]
         pub suits: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub expert: Option<ExpertRules>,
         /// The colors that players can clue. When omitted, the suits' clue colors.
         #[serde(skip_serializing_if = "Option::is_none")]
         pub clue_colors: Option<Vec<String>>,

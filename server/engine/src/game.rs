@@ -300,7 +300,9 @@ fn play(state: &mut EngineState, player: usize, order: usize) {
         suit_index: Some(card.suit_index),
         rank: Some(card.rank),
     });
-    let finished = if v.has_reversed_suits() {
+    let finished = if v.expert.is_some() {
+        state.play_stack_directions[card.suit_index] == StackDirection::Finished
+    } else if v.has_reversed_suits() {
         (card.rank == MIN_RANK || card.rank == MAX_RANK)
             && state.play_stack_directions[card.suit_index] == StackDirection::Finished
     } else if v.sudoku {

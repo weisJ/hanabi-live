@@ -36,6 +36,12 @@ export function getNumCopiesOfCard(
   rank: Rank,
   variant: Variant,
 ): number {
+  const expertCard = variant.expert?.suits[
+    variant.suits.indexOf(suit)
+  ]?.cards.find((card) => card.rank === rank);
+  if (expertCard !== undefined) {
+    return expertCard.copies;
+  }
   if (suit.oneOfEach || variant.criticalRanks.includes(rank)) {
     return 1;
   }

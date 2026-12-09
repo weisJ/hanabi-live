@@ -10,6 +10,8 @@ of the repository.
 ## December 9th, 2026
 
 - The website is now called Hanab Party, with updated logos.
+- The variant builder has an expert mode for card counts, play order, inversion,
+  and clue matches.
 
 ## December 8th, 2026
 

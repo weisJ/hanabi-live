@@ -1,3 +1,8 @@
+import {
+  getStackDirectionAfterPlay,
+  getStackSize,
+  getStackStartRank,
+} from "../rules/playStacks.ts";
 // Functions for building a game state for every turn.
 
 /* eslint-disable no-param-reassign */
@@ -21,10 +26,6 @@ import {
   getNewClueTokensAfterAction,
 } from "../rules/clueTokens.ts";
 import { isInitialDealFinished } from "../rules/deck.ts";
-import {
-  getStackDirectionAfterPlay,
-  getStackStartRank,
-} from "../rules/playStacks.ts";
 import { hasReversedSuits } from "../rules/variants/variantIdentity.ts";
 import type { CardOrder } from "../types/CardOrder.ts";
 import type {
@@ -407,7 +408,7 @@ function gameReducerFunction(
           action,
           gameState.clueTokens,
           variant,
-          playStack.length === variant.stackSize,
+          playStack.length === getStackSize(variant, action.identity.suitIndex),
         );
       }
 
@@ -503,6 +504,7 @@ function gameReducerFunction(
           rank,
           gameState.playStackStarts[suitIndex],
           variant,
+          suitIndex,
         );
       }
     }

@@ -1,5 +1,9 @@
 import type { CardOrder, Rank, SuitIndex } from "@hanabi-live/game";
-import { StackDirection, getVariantByRecipe } from "@hanabi-live/game";
+import {
+  DEFAULT_CARD_RANKS,
+  StackDirection,
+  getVariantByRecipe,
+} from "@hanabi-live/game";
 import { describe, expect, test } from "vitest";
 import { getStackDirectionLabel, getSudokuStackLabels } from "./stackLabels.ts";
 
@@ -80,4 +84,33 @@ describe("getSudokuStackLabels", () => {
     expect(labels[0]).toBe("[ 4 5 1 2 _ ]");
     expect(labels[1]).toBe("Finished");
   });
+});
+
+test("zero copies show the next rank even in ascending order", () => {
+  const base = getVariantByRecipe("r-y-g-b-p");
+  const variant = {
+    ...base,
+    expert: {
+      clueColors: [],
+      clueRanks: [],
+      suits: [
+        {
+          cards: DEFAULT_CARD_RANKS.map((rank) => ({
+            rank,
+            copies: rank === 2 ? 0 : 1,
+            inverted: false,
+            clueColors: [],
+            clueRanks: [],
+          })),
+        },
+      ],
+    },
+  };
+  expect(getStackDirectionLabel(variant, 0, StackDirection.Up)).toBe("Next: 1");
+  expect(getStackDirectionLabel(variant, 0, StackDirection.Up, 1)).toBe(
+    "Next: 3",
+  );
+  expect(getStackDirectionLabel(variant, 0, StackDirection.Finished, 5)).toBe(
+    "Finished",
+  );
 });
