@@ -426,6 +426,106 @@ fn expert_suit_settings(actual: &ExpertSuit, normal: &ExpertSuit) -> Result<Stri
     Ok(best.expect("Inherited colors are always a candidate."))
 }
 
+struct ExpertNamePart<'a> {
+    name: &'a str,
+    colors: &'a str,
+    order: &'a str,
+    cards: Vec<&'a str>,
+}
+
+fn expert_settings_code(colors: &str, order: &str, cards: &[&str]) -> String {
+    let mut fields = vec![colors.to_owned(), order.to_owned(), cards.join(",")];
+    while fields.last().is_some_and(String::is_empty) {
+        fields.pop();
+    }
+    fields.join("|")
+}
+
+/// Move settings common to every suit into one block when this shortens the name.
+fn share_expert_settings(suits: &[String], suffix: &str) -> String {
+    let plain = format!("Expert {}{suffix}", suits.join("-"));
+    if suits.len() < 2 {
+        return plain;
+    }
+    let parts: Vec<_> = suits
+        .iter()
+        .map(|suit| {
+            let (name, code) = suit
+                .split_once('[')
+                .map_or((suit.as_str(), ""), |(name, code)| {
+                    (
+                        name,
+                        code.strip_suffix(']')
+                            .expect("A settings block has a closing bracket."),
+                    )
+                });
+            let mut fields = code.split('|');
+            ExpertNamePart {
+                name,
+                colors: fields.next().unwrap_or_default(),
+                order: fields.next().unwrap_or_default(),
+                cards: fields
+                    .next()
+                    .filter(|cards| !cards.is_empty())
+                    .map_or_else(Vec::new, |cards| cards.split(',').collect()),
+            }
+        })
+        .collect();
+    let first = &parts[0];
+    let colors = if parts.iter().all(|part| part.colors == first.colors) {
+        first.colors
+    } else {
+        ""
+    };
+    let order = if parts.iter().all(|part| part.order == first.order) {
+        first.order
+    } else {
+        ""
+    };
+    let cards: Vec<_> = first
+        .cards
+        .iter()
+        .copied()
+        .filter(|card| parts.iter().all(|part| part.cards.contains(card)))
+        .collect();
+    let shared = expert_settings_code(colors, order, &cards);
+    if shared.is_empty() {
+        return plain;
+    }
+    let local = parts
+        .iter()
+        .map(|part| {
+            let local_cards: Vec<_> = part
+                .cards
+                .iter()
+                .copied()
+                .filter(|card| !cards.contains(card))
+                .collect();
+            let code = expert_settings_code(
+                if part.colors == colors {
+                    ""
+                } else {
+                    part.colors
+                },
+                if part.order == order { "" } else { part.order },
+                &local_cards,
+            );
+            if code.is_empty() {
+                part.name.to_owned()
+            } else {
+                format!("{}[{code}]", part.name)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("-");
+    let compact = format!("Expert[{shared}] {local}{suffix}");
+    if compact.len() < plain.len() {
+        compact
+    } else {
+        plain
+    }
+}
+
 fn expert_name(base: &Recipe, expert: &ExpertRules) -> Result<String> {
     let normal = normal_expert_suits(base)?;
     let suits = base
@@ -443,11 +543,10 @@ fn expert_name(base: &Recipe, expert: &ExpertRules) -> Result<String> {
             .to_string();
             Ok(format!("{base}{}", expert_suit_settings(actual, &normal)?))
         })
-        .collect::<Result<Vec<_>>>()?
-        .join("-");
+        .collect::<Result<Vec<_>>>()?;
     let base_text = base.to_string();
     let suffix = base_text.find('_').map_or("", |index| &base_text[index..]);
-    Ok(format!("Expert {suits}{suffix}"))
+    Ok(share_expert_settings(&suits, suffix))
 }
 
 /// The name of the variant that a recipe describes. It names the game rules in the order of the
@@ -563,6 +662,50 @@ mod tests {
                 .collect(),
             suits,
         }
+    }
+
+    #[test]
+    fn shares_expert_colors_and_play_order() {
+        let mut recipe: Recipe = "r-y-g-b-p_starved".parse().unwrap();
+        let mut rules = expert_rules(&recipe);
+        for suit in &mut rules.suits {
+            for card in &mut suit.cards {
+                card.clue_colors = vec!["Red".to_owned(), "Yellow".to_owned()];
+            }
+            suit.cards.swap(1, 3);
+        }
+        recipe.expert = Some(rules);
+        assert_eq!(
+            recipe_name(&recipe.to_string()).unwrap(),
+            "Expert[RY|14325] r-y-g-b-p_starved"
+        );
+    }
+
+    #[test]
+    fn shares_expert_rank_clues_across_suits() {
+        let mut recipe: Recipe = "r-y-g-b-p".parse().unwrap();
+        let mut rules = expert_rules(&recipe);
+        for suit in &mut rules.suits {
+            for card in &mut suit.cards {
+                let rank = i32::from(card.rank);
+                card.clue_ranks = vec![
+                    rank.try_into().unwrap(),
+                    (rank % MAX_RANK + MIN_RANK).try_into().unwrap(),
+                ];
+                card.clue_ranks.sort();
+            }
+        }
+        recipe.expert = Some(rules);
+        assert_eq!(
+            recipe_name(&recipe.to_string()).unwrap(),
+            "Expert[||1:-:12,2:-:23,3:-:34,4:-:45,5:-:15] r-y-g-b-p"
+        );
+        recipe.expert.as_mut().unwrap().suits[0].cards[0].clue_ranks =
+            vec![1.try_into().unwrap(), 5.try_into().unwrap()];
+        assert_eq!(
+            recipe_name(&recipe.to_string()).unwrap(),
+            "Expert[||2:-:23,3:-:34,4:-:45,5:-:15] r[||1:-:15]-y[||1:-:12]-g[||1:-:12]-b[||1:-:12]-p[||1:-:12]"
+        );
     }
 
     #[test]

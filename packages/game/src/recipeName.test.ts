@@ -6,6 +6,10 @@ import { getNameRecipe, getRecipeName } from "./recipeName.ts";
 describe("getRecipeName", () => {
   test.each([
     ["Expert r[R]", "Expert r"],
+    ["Expert[||1+,5+] r-y-g", "Expert[||1+,5+] r-y-g"],
+    ["Expert[|14325] r-y-g_starved", "Expert[|14325] r-y-g_starved"],
+    ["Expert[||1:-:12] r-y-g", "Expert[||1:-:12] r-y-g"],
+    ["Expert[||1:-:12] r", "Expert r[||1:-:12]"],
     ["Expert r[||1+,5+]", "Expert r[||1+,5+]"],
     ["Expert r[||3x1!+]", "Expert r[||3x1!+]"],
     [
@@ -35,6 +39,63 @@ describe("getRecipeName", () => {
     }
     expect(getRecipeName(recipe)).toBe(canonical);
     expect(getNameRecipe(canonical)).toBe(recipe);
+  });
+
+  test("shares repeated expert clue settings across suits", () => {
+    const settings = "||1:-:12,2:-:23,3:-:34,4:-:45,5:-:15";
+    const expanded = `Expert ${["r", "y", "g", "b", "p"].map((suit) => `${suit}[${settings}]`).join("-")}`;
+    const shared = `Expert[${settings}] r-y-g-b-p`;
+    const recipe = getNameRecipe(expanded);
+    expect(recipe).toBeDefined();
+    if (recipe === undefined) {
+      throw new Error("Missing expert recipe.");
+    }
+    expect(getRecipeName(recipe)).toBe(shared);
+    expect(getNameRecipe(shared)).toBe(recipe);
+  });
+
+  test("suit settings replace a shared rank override", () => {
+    const shared = getNameRecipe("Expert[||1:-:12,2:-:23] r[||1:-:15]-y-g");
+    expect(shared).toBe(
+      getNameRecipe(
+        "Expert r[||1:-:15,2:-:23]-y[||1:-:12,2:-:23]-g[||1:-:12,2:-:23]",
+      ),
+    );
+    expect(shared).toBeDefined();
+  });
+
+  test("shared clues keep each suit's colors and allow local color and rank settings", () => {
+    const shared = getNameRecipe("Expert[||1:-:12] r-y[R||1:-:15]-g");
+    const expanded = getNameRecipe(
+      "Expert r[||1:-:12]-y[R||1:-:15]-g[||1:-:12]",
+    );
+    expect(shared).toBeDefined();
+    expect(shared).toBe(expanded);
+    if (shared === undefined) {
+      throw new Error("Missing expert recipe.");
+    }
+    expect(getNameRecipe(getRecipeName(shared))).toBe(shared);
+    expect(
+      parseRecipe(shared).expert?.suits.map(
+        (suit) => suit.cards[0]?.clueColors,
+      ),
+    ).toEqual([["Red"], ["Red"], ["Green"]]);
+  });
+
+  test.each([
+    "Expert[R] r-y-g",
+    "Expert[-] r-y-g",
+    "Expert[|51234|1+:-:12] r-y-g_starved",
+    "Expert[||1:RY:12,3x1!] r-y[||1:-:15]-g",
+    "Expert[||1+] r[||1]-y-g",
+    "Expert[] or-r.rev",
+  ])("round trips shared settings %s", (name) => {
+    const recipe = getNameRecipe(name);
+    expect(recipe).toBeDefined();
+    if (recipe === undefined) {
+      throw new Error("Missing expert recipe.");
+    }
+    expect(getNameRecipe(getRecipeName(recipe))).toBe(recipe);
   });
 
   test("uses plus to toggle hint recovery from the rank default", () => {
@@ -90,6 +151,12 @@ describe("getRecipeName", () => {
   });
 
   test.each([
+    "Expert[|||] r-y-g",
+    "Expert[||1:-:12,1:-:15] r-y-g",
+    "Expert[|11245] r[|12345]-y-g",
+    "Expert[||1:Q] r[||1:-:12]-y[||1:-:12]-g[||1:-:12]",
+    "Expert[||1:-:11] r[||1:-:12]-y-g",
+    "Expert[||1:-:12]r-y-g",
     "Expert r[|11245]",
     "Expert r[|1234]",
     "Expert r[|12346]",

@@ -309,6 +309,8 @@ remaining.)
 - Expert variant names contain a compact, unique settings code, such as
   `Expert r-y[|14325]-g-b-p-ra`. Copy and paste a name in the builder to restore
   the complete variant. Available clues come from cards with at least one copy.
+  Settings common to all suits move into a shared block, such as
+  `Expert[||1:-:12] r-y-g-b-p`. A suit's block can replace a shared rank entry.
 - Cards with custom color clue matches show those colors as corner segments.
   White corners mark cards that no color clue touches.
 - Stacks with a custom play order show the next rank. Expert stack tooltips list
