@@ -283,6 +283,7 @@ function encodeExpert(expert: ExpertRules): string {
         rank: card.rank,
         copies: card.copies,
         inverted: card.inverted,
+        ...(card.givesClue !== undefined && { givesClue: card.givesClue }),
         clueColors: sortedExpertClues(card.clueColors),
         clueRanks: sortedExpertClues(card.clueRanks),
       })),

@@ -183,6 +183,10 @@ export const expertCardSchema = z
     clueColors: z.array(z.string()).readonly(),
     clueRanks: z.array(clueRankSchema).readonly(),
     copies: z.number().int().min(0).max(120),
+    /**
+     * Overrides hint recovery on play. Without an override, only rank 5 gives a hint.
+     */
+    givesClue: z.boolean().optional(),
     inverted: z.boolean(),
     rank: cardRankSchema,
   })

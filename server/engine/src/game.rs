@@ -301,7 +301,8 @@ fn play(state: &mut EngineState, player: usize, order: usize) {
         rank: Some(card.rank),
     });
     let finished = if v.expert.is_some() {
-        state.play_stack_directions[card.suit_index] == StackDirection::Finished
+        v.expert_card(card.suit_index, card.rank)
+            .is_some_and(|rules| rules.gives_clue.unwrap_or(card.rank == MAX_RANK))
     } else if v.has_reversed_suits() {
         (card.rank == MIN_RANK || card.rank == MAX_RANK)
             && state.play_stack_directions[card.suit_index] == StackDirection::Finished

@@ -8,7 +8,7 @@ use crate::catalog::{
 };
 use crate::{ClueType, int};
 use anyhow::Result;
-use hanabi_protocol::{Recipe, RecipeSuit, SuitFlag};
+use hanabi_protocol::{MAX_RANK, MIN_RANK, Recipe, RecipeSuit, SuitFlag};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::OnceLock;
 
@@ -57,6 +57,7 @@ struct SuitRules {
     reversed: bool,
     /// Whether each rank is inverted.
     inverted: Vec<bool>,
+    gives_clue: Vec<bool>,
     /// The ranks that each rank clue touches (see `touched_ranks`).
     rank_clues: Vec<u16>,
 }
@@ -127,6 +128,22 @@ pub fn game_key(v: &Variant) -> GameKey {
                     .ranks
                     .iter()
                     .map(|&rank| v.is_inverted(index, rank))
+                    .collect(),
+                gives_clue: v
+                    .ranks
+                    .iter()
+                    .map(|&rank| {
+                        v.expert_card(index, rank).map_or_else(
+                            || {
+                                if suit.reversed {
+                                    rank == MIN_RANK
+                                } else {
+                                    rank == MAX_RANK
+                                }
+                            },
+                            |card| card.gives_clue.unwrap_or(rank == MAX_RANK),
+                        )
+                    })
                     .collect(),
                 rank_clues: v
                     .clue_ranks
