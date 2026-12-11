@@ -2118,7 +2118,13 @@ export function setExpertCard(
   update: Partial<ExpertCard>,
 ): Choice {
   const { expert } = choice;
-  if (expert === undefined) {
+  if (
+    expert === undefined
+    || (update.copies === 0
+      && expert.suits[suitIndex]?.cards.some(
+        (card) => card.rank !== rank && card.copies > 0,
+      ) !== true)
+  ) {
     return choice;
   }
   return {
