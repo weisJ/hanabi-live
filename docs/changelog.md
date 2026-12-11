@@ -1,6 +1,6 @@
 # Changelog
 
-This page lists the changes to Hanab Live.
+This page lists the changes to Hanab Party.
 
 Note that minor changes, bug fixes, and internal changes are intentionally not
 listed here. You can see those from
@@ -28,6 +28,7 @@ of the repository.
 - Chat now accepts `:thumbsup:` and `:thumbsdown:` for 👍 and 👎.
 - When a game ends, the table chat now says how, such as: "The players scored 25
   points."
+- The website is now called Hanab Party, with updated logos.
 
 ## December 8th, 2026
 

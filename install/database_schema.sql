@@ -379,8 +379,8 @@ INSERT INTO lobby_chat (
 ) VALUES (
     NULL,
     (SELECT id FROM chat_sources WHERE name = 'discord'),
-    'Hanab Live',
-    'The Hanab Live database has been successfully initialized.'
+    'Hanab Party',
+    'The Hanab Party database has been successfully initialized.'
 );
 
 /*

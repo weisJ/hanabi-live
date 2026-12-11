@@ -58,7 +58,7 @@ pub(super) fn templates() -> minijinja::Environment<'static> {
 }
 
 fn render(state: &PublicState, template: &str, mut values: Value) -> Result<Response> {
-    values["projectName"] = json!("Hanab Live");
+    values["projectName"] = json!("Hanab Party");
     values["version"] = json!(&*state.config.client_version);
     values["domain"] = json!(&*state.config.domain);
     values["isDev"] = json!(state.config.is_dev);
