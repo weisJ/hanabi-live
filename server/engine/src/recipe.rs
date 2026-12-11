@@ -11,7 +11,7 @@ use hanabi_protocol::{
     RankRule, Recipe, RecipeFlag, RecipeSuit, SuitFlag, UNKNOWN_SUIT_ID,
 };
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// The rules of a suit that a special rank can take: how clues touch it, and whether it is
 /// inverted.
@@ -303,7 +303,15 @@ pub(crate) fn catalog_fields(
             json!(if has(RecipeFlag::ColorMute) {
                 vec![]
             } else {
-                expert.clue_colors.clone()
+                expert
+                    .suits
+                    .iter()
+                    .flat_map(|suit| &suit.cards)
+                    .filter(|card| card.copies > 0)
+                    .flat_map(|card| card.clue_colors.iter().cloned())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect::<Vec<_>>()
             }),
         );
         fields.insert(
@@ -312,7 +320,15 @@ pub(crate) fn catalog_fields(
                 if has(RecipeFlag::NumberMute) || has(RecipeFlag::Synesthesia) {
                     vec![]
                 } else {
-                    expert.clue_ranks.clone()
+                    expert
+                        .suits
+                        .iter()
+                        .flat_map(|suit| &suit.cards)
+                        .filter(|card| card.copies > 0)
+                        .flat_map(|card| card.clue_ranks.iter().copied())
+                        .collect::<BTreeSet<_>>()
+                        .into_iter()
+                        .collect::<Vec<_>>()
                 }
             ),
         );
@@ -467,8 +483,10 @@ pub(crate) fn check_rules(
     if let Some(expert) = &variant.expert {
         ensure!(
             expert
-                .clue_colors
+                .suits
                 .iter()
+                .flat_map(|suit| &suit.cards)
+                .flat_map(|card| &card.clue_colors)
                 .all(|color| crate::catalog::catalog_colors()
                     .iter()
                     .any(|entry| &entry.name == color)),
@@ -707,6 +725,30 @@ fn catalog_suit(id: &str) -> Result<&'static hanabi_protocol::CatalogSuit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn derives_expert_clues_from_present_cards() -> Result<()> {
+        let suits = RecipeSuits::new(&crate::catalog::suits_by_id())?;
+        let mut recipe: Recipe = "r".parse()?;
+        recipe.expert = Some(serde_json::from_value(json!({
+            "clueColors": ["Red", "Yellow"], "clueRanks": [1, 2, 3, 4, 5],
+            "suits": [{"cards": (1..=5).map(|rank| json!({
+                "rank": rank, "copies": if rank == 2 { 0 } else { 3 },
+                "inverted": false,
+                "clueColors": if rank == 2 { vec!["Red"] } else { vec!["Yellow"] },
+                "clueRanks": if rank == 2 { vec![1] } else { vec![5] }
+            })).collect::<Vec<_>>()}]
+        }))?);
+        let fields = catalog_fields(&recipe.to_string(), "test", &suits)?;
+        assert_eq!(fields.get("clueColors"), Some(&json!(["Yellow"])));
+        assert_eq!(fields.get("clueRanks"), Some(&json!([5])));
+        let expert = recipe.expert.as_mut().unwrap();
+        expert.suits[0].cards[1].copies = 1;
+        let fields = catalog_fields(&recipe.to_string(), "test", &suits)?;
+        assert_eq!(fields.get("clueColors"), Some(&json!(["Red", "Yellow"])));
+        assert_eq!(fields.get("clueRanks"), Some(&json!([1, 5])));
+        Ok(())
+    }
 
     #[test]
     fn rejects_recipes_whose_modifiers_conflict_or_do_not_exist() -> Result<()> {

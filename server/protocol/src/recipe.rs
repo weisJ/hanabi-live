@@ -20,7 +20,7 @@
 
 use crate::{MAX_RANK, MAX_SUITS, MIN_RANK};
 use anyhow::{Context, Result, bail, ensure};
-use std::fmt;
+use std::{collections::BTreeSet, fmt};
 
 named_enum! {
     /// A flag after a suit ID, in the order that a recipe writes them. `dark` names the dark
@@ -325,8 +325,27 @@ impl fmt::Display for Recipe {
 
 fn encode_expert(expert: &crate::ExpertRules) -> String {
     use std::fmt::Write;
+    let mut normalized = expert.clone();
+    normalized.clue_colors = expert
+        .suits
+        .iter()
+        .flat_map(|suit| &suit.cards)
+        .filter(|card| card.copies > 0)
+        .flat_map(|card| card.clue_colors.iter().cloned())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    normalized.clue_ranks = expert
+        .suits
+        .iter()
+        .flat_map(|suit| &suit.cards)
+        .filter(|card| card.copies > 0)
+        .flat_map(|card| card.clue_ranks.iter().copied())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
     let mut encoded = String::new();
-    for byte in serde_json::to_vec(expert).expect("expert rules serialize") {
+    for byte in serde_json::to_vec(&normalized).expect("expert rules serialize") {
         write!(encoded, "{byte:02x}").expect("writing a string succeeds");
     }
     encoded
@@ -379,13 +398,15 @@ fn check_expert(expert: &crate::ExpertRules, suits: usize) -> Result<()> {
             ensure_in_order(&card.clue_colors, "card clue colors", "expert")?;
             ensure_in_order(&card.clue_ranks, "card clue ranks", "expert")?;
             ensure!(
-                card.clue_colors
-                    .iter()
-                    .all(|color| expert.clue_colors.contains(color))
-                    && card
-                        .clue_ranks
+                card.copies == 0
+                    || card
+                        .clue_colors
                         .iter()
-                        .all(|rank| expert.clue_ranks.contains(rank)),
+                        .all(|color| expert.clue_colors.contains(color))
+                        && card
+                            .clue_ranks
+                            .iter()
+                            .all(|rank| expert.clue_ranks.contains(rank)),
                 "A card names an unavailable clue."
             );
         }

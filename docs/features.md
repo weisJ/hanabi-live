@@ -303,6 +303,9 @@ remaining.)
   color and number clues. Cards with zero copies are skipped. Suit appearance
   changes only the name and art. Each suit must have a distinct appearance.
   Switching back warns you when normal mode cannot keep the expert rules.
+- Expert variant names contain a compact, unique settings code, such as
+  `Expert r-y[|14325]-g-b-p-ra`. Copy and paste a name in the builder to restore
+  the complete variant. Available clues come from cards with at least one copy.
 - Stacks with a custom play order show the next rank. Expert stack tooltips list
   the color and number clues that touch each rank.
 - The builder can suggest a recipe that plays the same game. Its "Apply" button

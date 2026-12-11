@@ -31,6 +31,8 @@ of the repository.
 - The website is now called Hanab Party, with updated logos.
 - The variant builder has an expert mode for card counts, play order, inversion,
   and clue matches.
+- Expert variants have compact, reversible names that can be copied into the
+  builder, and their card settings determine which clues can be given.
 
 ## December 8th, 2026
 

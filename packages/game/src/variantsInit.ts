@@ -4,8 +4,11 @@ import {
   DEFAULT_FINISHED_STACK_LENGTH,
 } from "./constants.ts";
 import { Pip } from "./enums/Pip.ts";
+import { normalizeExpertRules } from "./expertRules.ts";
 import {
   DEFAULT_CARD_RANKS,
+  EXPERT_RECIPE_SEPARATOR,
+  RECIPE_MODIFIER_SEPARATOR,
   START_CARD_RANK,
   SUIT_INVERTED_SUFFIX,
 } from "./generated/protocol.ts";
@@ -93,11 +96,35 @@ export function createVariant(
 
   // Validate the clue colors (the colors available to clue in this variant) and convert the string
   // array to a color object array.
-  const clueColors = getVariantClueColors(variantDescription, colorsMap, suits);
+  const expertClues =
+    variantDescription.expert === undefined
+      ? undefined
+      : normalizeExpertRules(variantDescription.expert);
+  const recipeFlags =
+    recipe
+      .split(EXPERT_RECIPE_SEPARATOR, 1)[0]
+      ?.split(RECIPE_MODIFIER_SEPARATOR)
+      .slice(1) ?? [];
+  const clueColors = getVariantClueColors(
+    expertClues === undefined
+      ? variantDescription
+      : {
+          ...variantDescription,
+          clueColors: recipeFlags.includes("cm") ? [] : expertClues.clueColors,
+        },
+    colorsMap,
+    suits,
+  );
 
   // The ranks available to clue in this variant. If it is not specified, assume that players can
   // clue the normal ranks.
-  const clueRanks = variantDescription.clueRanks ?? [...DEFAULT_CLUE_RANKS];
+  const muteRankClues =
+    expertClues !== undefined
+    && (recipeFlags.includes("nm") || recipeFlags.includes("syn"));
+  const clueRanks = muteRankClues
+    ? []
+    : (expertClues?.clueRanks
+      ?? variantDescription.clueRanks ?? [...DEFAULT_CLUE_RANKS]);
 
   // The catalog omits the default stack size.
   const stackSize =

@@ -212,6 +212,12 @@ constants! {
     const MAX_SUIT_SIZE: usize = 15;
     /// Separates an expert rules payload from a normal recipe.
     @game pub const EXPERT_RECIPE_SEPARATOR: &str = "~";
+    /// Color names and their codes in an expert variant name, in the order of the catalog.
+    @game pub const EXPERT_COLOR_CODES: &[(&str, &str)] = &[
+        ("Red", "R"), ("Yellow", "Y"), ("Green", "G"), ("Blue", "B"),
+        ("Purple", "P"), ("Teal", "T"), ("Black", "Bl"), ("Pink", "Pi"),
+        ("Brown", "Br"), ("Orange", "O"),
+    ];
     /// The most cards a deck can have.
     @game pub const MAX_DECK_SIZE: usize = MAX_SUITS * MAX_SUIT_SIZE;
     /// The most actions a game can record.
