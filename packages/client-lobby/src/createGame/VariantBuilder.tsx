@@ -190,7 +190,6 @@ export function VariantBuilder({
     incompleteReason === undefined ? recipe : undefined,
     deck.name,
   );
-  const deckLayout = useDeckLayout();
 
   /** The chip of a suit, which adds the suit to the deck, or removes it. */
   function suitChip(part: SuitPart) {
@@ -311,7 +310,6 @@ export function VariantBuilder({
           ids={deckIds}
           incompleteReason={incompleteReason}
           inverted={getInvertedIds(choice)}
-          layout={deckLayout}
           missing={getMissingSuits(choice)}
           onApply={
             tableVariant === undefined
@@ -770,7 +768,6 @@ function Deck({
   ids,
   incompleteReason,
   inverted,
-  layout,
   missing,
   onApply,
   onReset,
@@ -790,7 +787,6 @@ function Deck({
   /** Why the deck is not a variant yet, which shows under its name. */
   readonly incompleteReason: string | undefined;
   readonly inverted: ReadonlySet<string>;
-  readonly layout: DeckLayout;
   /** How many suits the deck lacks. Their empty slots are marked. */
   readonly missing: number;
   /** Changes the deck to the variant that a table gets. Absent when there is no other variant. */
@@ -806,7 +802,7 @@ function Deck({
   readonly tableVariantName: string | undefined;
   readonly variant: Variant;
 }) {
-  const { cardWidth, figureRef } = layout;
+  const { cardWidth, figureRef } = useDeckLayout();
   const [preview, setPreview] = useState<DeckPreview>();
   // A dark swap changes a suit's ID, and so its card. The new card opens its menu again.
   const [reopenId, setReopenId] = useState<string | undefined>();
