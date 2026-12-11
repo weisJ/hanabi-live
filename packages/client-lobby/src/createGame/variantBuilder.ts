@@ -61,6 +61,11 @@ export type { RecipeFlag } from "@hanabi-live/game";
 /** The most normal suits that a deck can have. A larger deck needs another suit. */
 const MAX_NORMAL_SUITS = NORMAL_SUIT_IDS.length;
 
+// Equivalent recipes remain valid choices. Keep the old checks inactive for now.
+function requiresDistinctGameplay(): boolean {
+  return false;
+}
+
 const NORMAL_SUITS = new ReadonlySet<string>(NORMAL_SUIT_IDS);
 
 /** The suits that the builder lists first, since many variants use them. */
@@ -228,6 +233,7 @@ const HAND_FLAGS = new ReadonlySet<RecipeFlag>(["extracard", "lesscard"]);
 
 /** The groups of suits that the builder shows, in order. */
 export type SuitGroup =
+  | "normal"
   | "special"
   | "dark"
   | "ambiguous"
@@ -323,13 +329,13 @@ function readParts(): Parts {
   const specialRanks: SpecialRankRule[] = [];
   for (const suit of SUITS_MAP.values()) {
     const { id } = suit;
-    if (id === UNKNOWN_SUIT_ID || suit.reversed || NORMAL_SUITS.has(id)) {
+    if (id === UNKNOWN_SUIT_ID || suit.reversed) {
       continue;
     }
     suits.push({
       id,
       suit,
-      group: getSuitGroup(id, suit),
+      group: NORMAL_SUITS.has(id) ? "normal" : getSuitGroup(id, suit),
     });
 
     // A rank can take the rule of a suit that clues touch in a special way, or of an inverted suit,
@@ -719,12 +725,12 @@ export function getDeckSuitIds(choice: Choice): readonly string[] {
 }
 
 /** The keys of the suits of the deck that are not normal, which the player picked. */
-export function getChosenSuitIds(choice: Choice): readonly string[] {
+function getChosenSuitIds(choice: Choice): readonly string[] {
   return choice.suits.filter((suit) => !isNormal(suit)).map(getRecipeSuitKey);
 }
 
 /** The number of suits that the player wants. See `Choice.numSuits`. */
-export function getNumSuits(choice: Choice): number {
+function getNumSuits(choice: Choice): number {
   return choice.numSuits;
 }
 
@@ -843,77 +849,11 @@ export function getChoice(recipe: string): Choice {
   };
 }
 
-/**
- * Where a suit goes in a deck, as the catalog writes recipes: the normal suits first, then the
- * ambiguous and multi-color suits, such as the suits of a themed set, then the special and dark
- * suits. Each group keeps the order of "suits.json".
- */
-function getSuitOrder(suit: RecipeSuit): number {
-  const id = getRecipeSuitKey(suit);
-  const normalIndex = NORMAL_SUIT_IDS.findIndex((normal) => normal === id);
-  if (normalIndex !== -1) {
-    return normalIndex;
-  }
-  // The order of "suits.json", not the order that the builder shows the suits in.
-  const order = [...getSuitsById().keys()];
-  const found = getSuitsById().get(id);
-  const group = found === undefined ? undefined : getSuitGroup(id, found);
-  const leads =
-    group === "ambiguous"
-    || group === "matryoshka"
-    || (group !== undefined && isDualColorGroup(group));
-  return (
-    NORMAL_SUIT_IDS.length + (leads ? 0 : order.length) + order.indexOf(id)
-  );
-}
-
-/**
- * Adds a suit to a deck, before the first suit that comes after it (see `getSuitOrder`). A deck
- * that the builder made keeps that order. A deck from another recipe keeps its own order.
- */
-function insertSuit(choice: Choice, suit: RecipeSuit): Choice {
-  const order = getSuitOrder(suit);
-  const index = choice.suits.findIndex((other) => getSuitOrder(other) > order);
-  const suits = [...choice.suits];
-  suits.splice(index === -1 ? suits.length : index, 0, suit);
-  return {
-    ...choice,
-    suits,
-  };
-}
-
 function removeSuit(choice: Choice, id: string): Choice {
   return {
     ...choice,
     suits: choice.suits.filter((suit) => getRecipeSuitKey(suit) !== id),
   };
-}
-
-/**
- * The first normal suit that the deck can take: one that is not in it, in any version. Dark Red
- * keeps Red out.
- */
-function getFreeNormalSuit(choice: Choice): string | undefined {
-  const bases = new Set(choice.suits.map(({ id }) => id));
-  return NORMAL_SUIT_IDS.find((id) => !bases.has(id));
-}
-
-/** The last normal suit of the deck, which goes first when the deck needs room. */
-function getLastNormalSuit(choice: Choice): string | undefined {
-  return choice.suits.findLast(isNormal)?.id;
-}
-
-/** Adds the first normal suits that the deck can take, until it has the number of suits. */
-function fillDeck(choice: Choice): Choice {
-  let current = choice;
-  while (current.suits.length < current.numSuits) {
-    const id = getFreeNormalSuit(current);
-    if (id === undefined) {
-      break;
-    }
-    current = insertSuit(current, getKeyRecipeSuit(id));
-  }
-  return current;
 }
 
 /** How many cards the deck of a choice has. */
@@ -929,6 +869,9 @@ export function getSmallDeckBlockReason(
   choice: Choice,
   next: Choice,
 ): string | undefined {
+  if (next.suits.length === 0) {
+    return "A deck needs at least one suit.";
+  }
   const cards = getDeckSize(next);
   return cards <= MIN_CARDS_DEALT && cards < getDeckSize(choice)
     ? `This deck would have ${cards} ${cards === 1 ? "card" : "cards"}, too few to deal to ${MIN_PLAYERS} players.`
@@ -939,84 +882,44 @@ export function getSmallDeckBlockReason(
 const SUDOKU_SUITS_REASON = `Sudoku has at most ${MAX_RANK} suits, since a Sudoku stack has one rank for each suit.`;
 
 /** The most suits that the deck of a choice can have. A Sudoku stack has one rank for each suit. */
-export function getMaxSuits(choice: Choice): number {
+function getMaxSuits(choice: Choice): number {
   return choice.flags.has("sudoku") ? MAX_RANK : MAX_SUITS;
 }
 
-/** Why a number of suits is not possible for the deck of a choice, or `undefined` when it is. */
-export function getNumSuitsBlockReason(
-  choice: Choice,
-  numSuits: number,
-): string | undefined {
-  if (numSuits === choice.numSuits) {
-    return undefined;
-  }
-  if (numSuits > getMaxSuits(choice)) {
-    return SUDOKU_SUITS_REASON;
-  }
-  const numChosen = getChosenSuitIds(choice).length;
-  if (numChosen > numSuits) {
-    const extra = numChosen - numSuits;
-    return `This deck has ${numChosen} special suits. Remove ${extra === 1 ? "one" : extra} of them first.`;
-  }
-  return getChangeBlockReason(choice, setNumSuits(choice, numSuits));
-}
-
-/**
- * The normal suit that a new suit takes the place of: its own normal version, such as Red for Dark
- * Red, or else the last normal suit. It is `undefined` when the deck has an empty place.
- */
-function getReplacedSuit(choice: Choice, id: string): string | undefined {
-  const base = getBaseId(id);
-  if (
-    NORMAL_SUITS.has(base)
-    && choice.suits.some((suit) => getRecipeSuitKey(suit) === base)
-  ) {
-    return base;
-  }
-  return getMissingSuits(choice) > 0 ? undefined : getLastNormalSuit(choice);
-}
-
-/**
- * Why the deck has no room for a suit, or `undefined` when it has. A suit has room when the deck
- * has a version of it, an empty place, or a normal suit that it can take the place of.
- */
+/** Why a suit cannot be added without exceeding the limit or repeating a base suit. */
 export function getNoRoomReason(
   choice: Choice,
   id: string,
 ): string | undefined {
-  const hasRoom =
-    getChosenVersion(choice, id) !== undefined
-    || getReplacedSuit(choice, id) !== undefined
-    || getMissingSuits(choice) > 0;
-  if (hasRoom) {
+  const present = choice.suits.find((suit) => suit.id === getBaseId(id));
+  if (present !== undefined) {
+    return getRecipeSuitKey(present) === id
+      ? undefined
+      : "Remove the other version of this suit first.";
+  }
+  if (choice.suits.length < getMaxSuits(choice)) {
     return undefined;
   }
-  return choice.numSuits === 1
-    ? "The only suit of this deck is special. Remove it, or pick more suits."
-    : `All ${countSuits(choice.numSuits)} of this deck are special. Remove one, or pick more suits.`;
+  return `This deck has the maximum of ${getMaxSuits(choice)} suits. Remove one first.`;
 }
 
-/**
- * Adds a suit, or removes it. A suit counts as in the deck while either of its versions is, such as
- * Rainbow while Dark Rainbow is, so a click removes that version. A new suit takes the place of its
- * own normal version, such as Dark Red of Red, or fills an empty place, or else takes the place of
- * the last normal suit. A deck without room stays as it is. A normal suit takes the place of a
- * removed suit, when the deck can take one.
- */
+/** Adds a suit at the end, or removes that exact selection. Other suits keep their places. */
 export function toggleSuit(choice: Choice, id: string): Choice {
-  const present = getChosenVersion(choice, id);
-  if (present !== undefined) {
-    return fillDeck(removeSuit(choice, present));
+  const present = choice.suits.some((suit) => getRecipeSuitKey(suit) === id);
+  if (present) {
+    return {
+      ...removeSuit(choice, id),
+      numSuits: choice.numSuits - 1,
+    };
   }
   if (getNoRoomReason(choice, id) !== undefined) {
     return choice;
   }
-  const replaced = getReplacedSuit(choice, id);
-  return insertSuit(
-    replaced === undefined ? choice : removeSuit(choice, replaced),
-    getKeyRecipeSuit(id),
-  );
+  return {
+    ...choice,
+    suits: [...choice.suits, getKeyRecipeSuit(id)],
+    numSuits: choice.numSuits + 1,
+  };
 }
 
 /** The version of a suit that the deck has and the player picked, such as "ra.dark" for "ra". */
@@ -1025,7 +928,7 @@ export function getChosenVersion(
   id: string,
 ): string | undefined {
   const base = getBaseId(id);
-  return getChosenSuitIds(choice).find((other) => getBaseId(other) === base);
+  return getDeckSuitIds(choice).find((other) => getBaseId(other) === base);
 }
 
 /** The ID of the dark version of a suit, or of the light version of a dark suit, if it has one. */
@@ -1042,8 +945,7 @@ export function isDark(id: string): boolean {
 
 /**
  * Swaps a suit of the deck for its dark version, or back. It stays reversed or inverted if it was.
- * A suit without another version stays as it is. Each version goes to its own place in the deck
- * (see `insertSuit`), so Dark Red goes with the special suits, and Red with the normal ones.
+ * A suit without another version stays as it is. The suit keeps its place in the deck.
  */
 export function toggleDark(choice: Choice, id: string): Choice {
   const other = getOtherVersion(id);
@@ -1052,7 +954,36 @@ export function toggleDark(choice: Choice, id: string): Choice {
   );
   return other === undefined || suit === undefined
     ? choice
-    : insertSuit(removeSuit(choice, id), getKeyRecipeSuit(other, suit.flags));
+    : {
+        ...choice,
+        suits: choice.suits.map((entry) =>
+          entry === suit ? getKeyRecipeSuit(other, suit.flags) : entry,
+        ),
+      };
+}
+
+export function moveSuit(
+  choice: Choice,
+  id: string,
+  direction: -1 | 1,
+): Choice {
+  const index = getDeckSuitIds(choice).indexOf(id);
+  const other = index + direction;
+  if (index === -1 || other < 0 || other >= choice.suits.length) {
+    return choice;
+  }
+  const suits = [...choice.suits];
+  const suit = suits[index];
+  const neighbor = suits[other];
+  if (suit === undefined || neighbor === undefined) {
+    return choice;
+  }
+  suits[index] = neighbor;
+  suits[other] = suit;
+  return {
+    ...choice,
+    suits,
+  };
 }
 
 /** The name of a suit as a game shows it, such as "Ice" for the suit "Ice EA". */
@@ -1064,26 +995,6 @@ export function getSuitName(id: string): string {
 export function getSuitDescriptionById(id: string): string {
   const suit = getSuitsById().get(id);
   return suit === undefined ? "" : getSuitDescription(suit);
-}
-
-/**
- * Changes the number of suits by adding or removing normal suits. It removes the last normal suits,
- * and adds the first normal suits that the deck can take. It keeps the suits that the player
- * picked, so the number does not go below theirs.
- */
-export function setNumSuits(choice: Choice, numSuits: number): Choice {
-  let current: Choice = {
-    ...choice,
-    numSuits: Math.max(numSuits, getChosenSuitIds(choice).length),
-  };
-  while (current.suits.length > current.numSuits) {
-    const last = getLastNormalSuit(current);
-    if (last === undefined) {
-      break;
-    }
-    current = removeSuit(current, last);
-  }
-  return fillDeck(current);
 }
 
 export function toggleInverted(choice: Choice, id: string): Choice {
@@ -1224,6 +1135,9 @@ export function getCriticalRankBlockReason(
   choice: Choice,
   rank: number,
 ): string | undefined {
+  if (!requiresDistinctGameplay()) {
+    return getSmallDeckBlockReason(choice, toggleCriticalRank(choice, rank));
+  }
   if (choice.abundantRanks.includes(rank)) {
     return `Every ${rank} is abundant.`;
   }
@@ -1253,6 +1167,9 @@ export function getAbundantBlockReason(
   choice: Choice,
   rank: number,
 ): string | undefined {
+  if (!requiresDistinctGameplay()) {
+    return undefined;
+  }
   if (choice.criticalRanks.includes(rank)) {
     return `Every ${rank} is critical.`;
   }
@@ -1295,6 +1212,9 @@ export function toggleCriticalRank(choice: Choice, rank: number): Choice {
  * changes the deck when some suit has three 1s without it.
  */
 export function getScarceBlockReason(choice: Choice): string | undefined {
+  if (!requiresDistinctGameplay()) {
+    return getSmallDeckBlockReason(choice, toggleScarceOnes(choice));
+  }
   if (choice.criticalRanks.includes(1)) {
     return "Every 1 is already critical.";
   }
@@ -1316,7 +1236,10 @@ export function getScarceBlockReason(choice: Choice): string | undefined {
  * Turns off the copy rules that a change left with nothing to change, which the server refuses. For
  * example, Up or Down turns off Scarce Ones.
  */
-export function dropUselessCopyRules(choice: Choice): Choice {
+function dropUselessCopyRules(choice: Choice): Choice {
+  if (!requiresDistinctGameplay()) {
+    return choice;
+  }
   const withCritical = {
     ...choice,
     criticalRanks: choice.criticalRanks.filter((rank) =>
@@ -1426,6 +1349,9 @@ function getExcludedFlags(
   choice: Choice,
   flag: RecipeFlag,
 ): readonly RecipeFlag[] {
+  if (!requiresDistinctGameplay()) {
+    return [];
+  }
   const excluded = [...(EXCLUDED_FLAGS.get(flag) ?? [])];
   for (const [blind, other] of EMPTY_CLUES_PAIRS) {
     if (flag === "emptyclues") {
@@ -1444,7 +1370,7 @@ function getExcludedFlags(
 }
 
 /** The rules that play every suit one way, so that no suit can be reversed. */
-const ONE_WAY_FLAGS = new ReadonlySet<RecipeFlag>(["sudoku", "updown"]);
+const ONE_WAY_FLAGS = new ReadonlySet<RecipeFlag>(["sudoku"]);
 
 /**
  * The rule of a choice that stops a suit from being reversed, if any: "Up or Down" plays every suit
@@ -1550,6 +1476,9 @@ export function getUselessReverseReason(
   choice: Choice,
   id: string,
 ): string | undefined {
+  if (!requiresDistinctGameplay()) {
+    return undefined;
+  }
   const suitIndex = VALID_SUIT_INDEXES.find(
     (index) => index === getDeckSuitIds(choice).indexOf(id),
   );
@@ -1593,6 +1522,9 @@ export function getUselessInvertReason(
   choice: Choice,
   id: string,
 ): string | undefined {
+  if (!requiresDistinctGameplay()) {
+    return undefined;
+  }
   const suit = getSuitsById().get(id);
   if (suit === undefined) {
     return undefined;
@@ -1624,7 +1556,10 @@ function dropUselessInversions(choice: Choice): Choice {
 /**
  * Turns off each reversed suit that a change left with nothing to change, which the server refuses.
  */
-export function dropUselessReversals(choice: Choice): Choice {
+function dropUselessReversals(choice: Choice): Choice {
+  if (!requiresDistinctGameplay()) {
+    return choice;
+  }
   let current = choice;
   for (const id of getReversedIds(choice)) {
     if (getUselessReverseReason(choice, id) !== undefined) {
@@ -1640,6 +1575,9 @@ export function dropUselessReversals(choice: Choice): Choice {
  * this repeats until nothing more turns off.
  */
 export function dropUselessRules(choice: Choice): Choice {
+  if (!requiresDistinctGameplay()) {
+    return choice;
+  }
   let current = choice;
   for (;;) {
     const next = dropUselessInversions(
@@ -1705,7 +1643,9 @@ export function getSuitBlockReason(
   choice: Choice,
   suit: Suit,
 ): string | undefined {
-  return getMootRuleReason(choice, suit, suit.displayName, ["color", "rank"]);
+  return requiresDistinctGameplay()
+    ? getMootRuleReason(choice, suit, suit.displayName, ["color", "rank"])
+    : undefined;
 }
 
 /**
@@ -1713,14 +1653,10 @@ export function getSuitBlockReason(
  */
 export function getSuitToggleBlockReason(
   choice: Choice,
-  { id, suit }: SuitPart,
+  { id }: SuitPart,
 ): string | undefined {
   const changeReason = getChangeBlockReason(choice, toggleSuit(choice, id));
-  return getChosenVersion(choice, id) === undefined
-    ? (getNoRoomReason(choice, id)
-        ?? getSuitBlockReason(choice, suit)
-        ?? changeReason)
-    : changeReason;
+  return getNoRoomReason(choice, id) ?? changeReason;
 }
 
 /** Why a rank cannot take a special rank rule, or `undefined` when it can. */
@@ -1732,6 +1668,9 @@ export function getSpecialRankBlockReason(
   const flag = getRankRuleBlocker(choice, rule);
   if (flag !== undefined) {
     return getRankRuleConflict(flag, rule);
+  }
+  if (!requiresDistinctGameplay()) {
+    return getRulesBlockReason(choice, setRankRule(choice, rank, rule.code));
   }
   // Orange is the only inverted suit, and it has no other rule.
   const everySuitInverted = getDeckSuitIds(choice).every(
@@ -1762,6 +1701,13 @@ function getRankRuleBlocker(
   choice: Choice,
   rule: SpecialRankRule,
 ): RecipeFlag | undefined {
+  if (!requiresDistinctGameplay()) {
+    return rule.removesRankClue
+      ? (["funnels", "chimneys"] as const).find((flag) =>
+          choice.flags.has(flag),
+        )
+      : undefined;
+  }
   if (!rule.removesRankClue) {
     return undefined;
   }
@@ -1796,6 +1742,52 @@ function countClues(count: number, kind?: ClueKind): string {
 function getRulesProblem(choice: Choice): string | undefined {
   const { flags } = choice;
   const stackRanks: readonly number[] = getStackRanks(choice);
+
+  if (!requiresDistinctGameplay()) {
+    if (choice.suits.length === 0) {
+      return "A deck needs at least one suit.";
+    }
+    if (choice.suits.length > getMaxSuits(choice)) {
+      return SUDOKU_SUITS_REASON;
+    }
+    if (
+      flags.has("sudoku")
+      && (flags.has("updown") || getReversedIds(choice).size > 0)
+    ) {
+      return "Sudoku cannot have reversed suits or Up or Down.";
+    }
+    const variant = getRulesVariant(choice);
+    if (variant.clueColors.length === 0 && variant.clueRanks.length === 0) {
+      return "There are no clues to give.";
+    }
+    if (
+      flags.has("alt")
+      && (variant.clueColors.length === 0 || variant.clueRanks.length === 0)
+    ) {
+      return "Alternating Clues needs color clues and rank clues.";
+    }
+    if (
+      (flags.has("funnels") || flags.has("chimneys"))
+      && (flags.has("oe")
+        || choice.specialRanks.some(
+          ({ code }) =>
+            getParts().specialRanks.find((rule) => rule.code === code)
+              ?.removesRankClue === true,
+        ))
+    ) {
+      return "Funnels and Chimneys decide which cards a rank clue touches, so no other rule may.";
+    }
+    const removesAllRanks =
+      !flags.has("nm")
+      && !flags.has("syn")
+      && !flags.has("oe")
+      && stackRanks.every(
+        (rank) => getSpecialRule(choice, rank)?.removesRankClue === true,
+      );
+    return removesAllRanks
+      ? "The special ranks remove every rank clue."
+      : undefined;
+  }
 
   // The server refuses a part of a recipe that changes nothing.
   const topRank = stackRanks.at(-1);
@@ -1868,6 +1860,9 @@ export function getFlagBlockReason(
   if (changeReason !== undefined) {
     return changeReason;
   }
+  if (!requiresDistinctGameplay()) {
+    return undefined;
+  }
   for (const { code } of choice.specialRanks) {
     const rule = getParts().specialRanks.find((other) => other.code === code);
     const blocker =
@@ -1927,7 +1922,11 @@ export function getFlagTooltip(choice: Choice, flag: RecipeFlag): string {
         `Turns off ${joinNames(turnedOff.map((other) => RECIPE_FLAG_NAMES[other]))}.`,
       );
     }
-    if (ONE_WAY_FLAGS.has(flag) && getReversedIds(choice).size > 0) {
+    if (
+      requiresDistinctGameplay()
+      && ONE_WAY_FLAGS.has(flag)
+      && getReversedIds(choice).size > 0
+    ) {
       sentences.push("Ends every reversed suit.");
     }
   }
@@ -1951,14 +1950,15 @@ export function toggleFlag(choice: Choice, flag: RecipeFlag): Choice {
   }
   return {
     ...choice,
-    suits: ONE_WAY_FLAGS.has(flag)
-      ? choice.suits.map((suit) => ({
-          ...suit,
-          flags: suit.flags.filter(
-            (other) => other !== suitFlagSchema.enum.rev,
-          ),
-        }))
-      : choice.suits,
+    suits:
+      requiresDistinctGameplay() && ONE_WAY_FLAGS.has(flag)
+        ? choice.suits.map((suit) => ({
+            ...suit,
+            flags: suit.flags.filter(
+              (other) => other !== suitFlagSchema.enum.rev,
+            ),
+          }))
+        : choice.suits,
     flags,
   };
 }

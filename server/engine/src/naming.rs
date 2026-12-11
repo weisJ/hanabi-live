@@ -243,6 +243,10 @@ const TOTALLY_BLIND: &str = "Totally Blind";
 /// Number Blind together are "Totally Blind", a set of `SUIT_SETS` takes its one name, and the
 /// default recipe is "No Variant".
 pub fn recipe_name(recipe: &str) -> Result<String> {
+    let canonical = crate::catalog::canonical_recipe(recipe)?;
+    if canonical != recipe {
+        return Ok(format!("{} [{recipe}]", recipe_name(&canonical)?));
+    }
     if recipe == hanabi_protocol::DEFAULT_VARIANT_RECIPE {
         return Ok(hanabi_protocol::DEFAULT_VARIANT_NAME.to_owned());
     }
@@ -321,6 +325,20 @@ pub fn recipe_name(recipe: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distinguishes_ordered_recipes_without_changing_existing_names() {
+        for (recipe, name) in [
+            ("r-y-g-b-p", "No Variant"),
+            ("y-r-g-b-p", "No Variant [y-r-g-b-p]"),
+            ("p-b-g-y-r", "No Variant [p-b-g-y-r]"),
+            ("ruby-yam-geas", "Matryoshka (3 Suits)"),
+            ("yam-ruby-geas", "Matryoshka (3 Suits) [yam-ruby-geas]"),
+            ("r-y-g-b-ra-bk", "Black & Rainbow (6 Suits) [r-y-g-b-ra-bk]"),
+        ] {
+            assert_eq!(recipe_name(recipe).unwrap(), name);
+        }
+    }
 
     #[test]
     fn gives_each_suit_its_own_name() {

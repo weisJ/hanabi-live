@@ -773,6 +773,102 @@ async function playCard(page: Page, card: Locator) {
   await page.mouse.up();
 }
 
+/** Selects an ordered deck, with an optional suggestion, for the builder and its card menu. */
+async function prepareVariantBuilder(page: Page) {
+  await clickNav(page, "create-game");
+  await page.click('button[aria-label="Build a variant"]');
+  const builder = page.locator("#create-game-variant-builder");
+  // Select every suit explicitly. Removing normal suits never fills their places.
+  for (const name of ["Yellow", "Green", "Blue", "Purple"]) {
+    await builder
+      .getByRole("button", {
+        name,
+        exact: true,
+      })
+      .last()
+      .click();
+  }
+  await builder
+    .getByRole("button", {
+      name: "Rainbow",
+      exact: true,
+    })
+    .click();
+  await builder
+    .getByRole("button", {
+      name: "Black",
+      exact: true,
+    })
+    .click();
+  // Tomato makes Red ambiguous too, so the builder suggests another recipe. It is in the picker of
+  // colored suits.
+  for (const name of ["Add a colored suit", "Tomato"]) {
+    await builder
+      .getByRole("button", {
+        name,
+        exact: true,
+      })
+      .click();
+  }
+  // Pink goes on the ones and Brown on the fives, each from the picker of its rank, which closes
+  // again.
+  for (const name of [
+    "More rules for the ones",
+    "Pink Ones",
+    "More rules for the ones",
+    "More rules for the fives",
+    "Brown Fives",
+    "More rules for the fives",
+  ]) {
+    await builder
+      .getByRole("button", {
+        name,
+        exact: true,
+      })
+      .click();
+  }
+  // The suggestion stays separate from the selected ordered recipe.
+  await page
+    .locator("#create-game-variant-dropdown1")
+    .locator("option", {
+      hasText: "[r-ra-bk-tomato_1pi_5br]",
+    })
+    .waitFor({ state: "attached" });
+  await builder.getByText("Equivalent game:").waitFor();
+  // The menu of a deck card, which makes its suit dark, reversed, or inverted. The deck comes
+  // before the suit buttons of the same name.
+  await builder
+    .getByRole("button", {
+      name: "Rainbow",
+      exact: true,
+    })
+    .first()
+    .click();
+  // The menu is in the site's tooltip, outside of the builder.
+  await page
+    .getByRole("button", {
+      name: "Move right",
+      exact: true,
+    })
+    .click();
+  await page
+    .locator("#create-game-variant-dropdown1")
+    .locator("option", {
+      hasText: "[r-bk-ra-tomato_1pi_5br]",
+    })
+    .waitFor({ state: "attached" });
+  await builder.getByText("Equivalent game:").waitFor();
+  await builder.evaluate((element) => {
+    element.scrollIntoView({ block: "start" });
+    const header = document.querySelector("#header");
+    const box = element.closest<HTMLElement>(".box");
+    if (box !== null) {
+      box.scrollTop -= header?.getBoundingClientRect().height ?? 0;
+    }
+  });
+  await settle(page);
+}
+
 function getStates(): readonly State[] {
   return [
     {
@@ -1071,82 +1167,30 @@ function getStates(): readonly State[] {
       name: "create-game-variant-builder",
       path: "/",
       loggedIn: true,
+      isolated: true,
+      prepare: prepareVariantBuilder,
+      // The form remembers its variant, which the other states need to be the default.
+      cleanup: async (page) => {
+        await page.selectOption("#create-game-variant-dropdown1", "No Variant");
+        await settle(page);
+      },
+    },
+    {
+      name: "create-game-variant-builder-suit-menu",
+      path: "/",
+      loggedIn: true,
+      isolated: true,
       prepare: async (page) => {
-        await clickNav(page, "create-game");
-        await page.click('button[aria-label="Build a variant"]');
-        const builder = page.locator("#create-game-variant-builder");
-        // Fewer than the most suits, so that the deck shows its empty slots.
-        await builder
-          .getByRole("button", {
-            name: "4 suits",
-            exact: true,
-          })
-          .click();
-        await builder
-          .getByRole("button", {
-            name: "Rainbow",
-            exact: true,
-          })
-          .click();
-        await builder
-          .getByRole("button", {
-            name: "Black",
-            exact: true,
-          })
-          .click();
-        // Tomato makes Red ambiguous too, so the table gets another variant. It is in the picker of
-        // colored suits.
-        for (const name of ["Add a colored suit", "Tomato"]) {
-          await builder
-            .getByRole("button", {
-              name,
-              exact: true,
-            })
-            .click();
-        }
-        // Pink goes on the ones and Brown on the fives, each from the picker of its rank, which
-        // closes again.
-        for (const name of [
-          "More rules for the ones",
-          "Pink Ones",
-          "More rules for the ones",
-          "More rules for the fives",
-          "Brown Fives",
-          "More rules for the fives",
-        ]) {
-          await builder
-            .getByRole("button", {
-              name,
-              exact: true,
-            })
-            .click();
-        }
-        // The dropdown shows the variant that the builder chose, and the builder shows the variant
-        // that a table with it gets, which the server creates when a table uses it.
+        await prepareVariantBuilder(page);
         await page
-          .locator("#create-game-variant-dropdown1")
-          .locator("option", {
-            hasText:
-              "Pink-Ones & Brown-Fives & Tomato & Black & Rainbow (4 Suits)",
-          })
-          .waitFor({ state: "attached" });
-        await builder.getByText("Plays as:").waitFor();
-        // The menu of a deck card, which makes its suit dark, reversed, or inverted. The deck comes
-        // before the suit buttons of the same name.
-        await builder
+          .locator("#create-game-variant-builder")
           .getByRole("button", {
             name: "Rainbow",
             exact: true,
           })
           .first()
           .click();
-        // The menu is in the site's tooltip, outside of the builder.
         await page.getByRole("dialog").waitFor();
-        await settle(page);
-      },
-      // The form remembers its variant, which the other states need to be the default.
-      cleanup: async (page) => {
-        await page.selectOption("#create-game-variant-dropdown1", "No Variant");
         await settle(page);
       },
     },

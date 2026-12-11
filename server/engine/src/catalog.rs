@@ -418,8 +418,7 @@ pub fn variant_rules(variant: &Variant) -> Result<VariantRules> {
     })
 }
 
-/// The variant that a recipe describes. It fails for a recipe whose parts do not work together, or
-/// that has a modifier that changes nothing.
+/// The variant that an ordered recipe describes. It fails if its parts cannot make a playable game.
 pub fn variant_from_recipe(recipe: &str, id: u32, name: &str) -> Result<Variant> {
     let variant = build_variant(recipe, id, name)?;
     recipe::check_rules(&variant, |other| build_variant(other, id, name))?;
@@ -476,7 +475,7 @@ pub(crate) fn recipe_catalog_suit(id: &str) -> Result<(usize, &'static CatalogSu
 }
 
 /// A recipe with its suits in the canonical order (see `suit_order`). Every variant's recipe is
-/// canonical, so the recipes with the same suits in any order are the same variant.
+/// ordered. This sort is only for names and optional gameplay-equivalent suggestions.
 pub fn canonical_recipe(recipe: &str) -> Result<String> {
     let mut recipe: Recipe = recipe.parse()?;
     let keys = recipe
@@ -570,10 +569,10 @@ pub fn get_variant_by_id(id: u32) -> Result<&'static Variant> {
         .ok_or_else(|| anyhow!("Unknown game variant ID: {id}"))
 }
 
-/// The added variant of a recipe, whose suits can be in any order. See `canonical_recipe`.
+/// The added variant of this ordered recipe.
 pub fn find_variant_by_recipe(recipe: &str) -> Result<Option<&'static Variant>> {
-    let recipe = canonical_recipe(recipe)?;
-    Ok(read_registry()?.recipes.get(&recipe).copied())
+    let parsed: Recipe = recipe.parse()?;
+    Ok(read_registry()?.recipes.get(&parsed.to_string()).copied())
 }
 
 /// The most canonical added variant that plays the same game as `variant`, such as one whose suits
@@ -584,13 +583,9 @@ pub fn find_variant_that_plays_like(variant: &Variant) -> Result<Option<&'static
 
 /// Adds a variant, such as one from `variant_from_recipe`, so that games can use it by name and by
 /// ID. Adding the same variant again does nothing. It fails for a name or an ID that another
-/// variant has, or for the suits and rules of another variant.
+/// variant has, or for the same ordered recipe.
 pub fn add_variant(variant: Variant) -> Result<&'static Variant> {
-    ensure!(
-        canonical_recipe(&variant.recipe)? == variant.recipe,
-        "The suits of the recipe \"{}\" are not in the canonical order.",
-        variant.recipe
-    );
+    let _: Recipe = variant.recipe.parse()?;
     let mut registry = registry()
         .write()
         .map_err(|_| anyhow!("The variant registry is poisoned."))?;

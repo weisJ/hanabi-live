@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { Connection } from "@hanabi-live/client-core/Connection.ts";
+import type { Connection, Reply } from "@hanabi-live/client-core/Connection.ts";
 import { globals } from "@hanabi-live/client-core/Globals.ts";
 import {
   joinedTableChanged,
@@ -19,6 +19,7 @@ import {
   DEFAULT_VARIANT_NAME,
   DEFAULT_VARIANT_RECIPE,
   MAX_RECENT_VARIANTS,
+  getRecipeName,
   getVariantByRecipe,
 } from "@hanabi-live/game";
 import {
@@ -126,6 +127,21 @@ function getInput(id: string) {
 function click(id: string) {
   act(() => {
     getInput(id).click();
+  });
+}
+
+function replyWithSuggestion(recipe: string) {
+  const onReply = send.mock.calls.findLast(
+    (call: readonly unknown[]) => call[0] === "tableVariant",
+  )![2] as (reply: Reply<"tableVariant">) => void;
+  act(() => {
+    onReply({
+      ok: true,
+      data: {
+        name: getRecipeName(recipe),
+        recipe,
+      },
+    });
   });
 }
 
@@ -367,12 +383,58 @@ describe("CreateGame", () => {
           maxPlayers: defaultSettings.createTable.maxPlayers,
           options: {
             ...defaultSettings.createTable.options,
-            variantRecipe: "r-y-g-b-bk_duck",
+            variantRecipe: "r-y-g-b-p-bk_duck",
           },
         },
       },
       expect.any(Function),
     );
+  });
+
+  test("creates the ordered recipe even after an equivalent suggestion arrives", () => {
+    showPage();
+    fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Red" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Move right" }));
+    replyWithSuggestion(DEFAULT_VARIANT_RECIPE);
+    const recipe = "y-r-g-b-p";
+    expect(
+      store.getState().session.settings.createTable.options.variantRecipe,
+    ).toBe(recipe);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy the name of the variant" }),
+    );
+    expect(copyStringToClipboard).toHaveBeenCalledWith(
+      "No Variant [y-r-g-b-p]",
+    );
+    click("create-game-submit");
+    expect(send).toHaveBeenCalledWith(
+      "tableCreate",
+      {
+        settings: {
+          name: "Alice's table",
+          maxPlayers: defaultSettings.createTable.maxPlayers,
+          options: {
+            ...defaultSettings.createTable.options,
+            variantRecipe: recipe,
+          },
+        },
+      },
+      expect.any(Function),
+    );
+  });
+
+  test("normalizes the recipe only when the player applies the suggestion", () => {
+    showPage();
+    fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Red" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Move right" }));
+    replyWithSuggestion(DEFAULT_VARIANT_RECIPE);
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(
+      store.getState().session.settings.createTable.options.variantRecipe,
+    ).toBe(DEFAULT_VARIANT_RECIPE);
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
   });
 
   test("the builder's reset button goes back to No Variant", () => {
@@ -414,7 +476,7 @@ describe("CreateGame", () => {
     );
 
     expect(copyStringToClipboard).toHaveBeenCalledWith(
-      getVariantByRecipe("r-y-g-b-bk").name,
+      getRecipeName("r-y-g-b-p-bk"),
     );
   });
 
@@ -548,42 +610,34 @@ describe("CreateGame", () => {
     );
   });
 
-  test("does not create a table while the builder's deck has an empty place", () => {
+  test("keeps the final suit selected", () => {
     showPage();
     fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
-    // There are only six normal suits, so eight suits need two special suits.
-    fireEvent.click(screen.getByRole("button", { name: "8 suits" }));
-    fireEvent.click(screen.getByRole("button", { name: "Rainbow" }));
-    click("create-game-submit");
-    expect(send).not.toHaveBeenCalledWith(
-      "tableCreate",
-      expect.anything(),
-      expect.any(Function),
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Add a colored suit" }));
-    fireEvent.click(screen.getByRole("button", { name: "Tomato" }));
+    for (const name of ["Yellow", "Green", "Blue", "Purple"]) {
+      fireEvent.click(screen.getAllByRole("button", { name }).at(-1)!);
+    }
+    fireEvent.click(screen.getAllByRole("button", { name: "Red" }).at(-1)!);
+    expect(
+      store.getState().session.settings.createTable.options.variantRecipe,
+    ).toBe("r");
     click("create-game-submit");
     expect(send).toHaveBeenCalledWith(
       "tableCreate",
       expect.anything(),
       expect.any(Function),
     );
-    expect(
-      store.getState().session.settings.createTable.options.variantRecipe,
-    ).toBe("r-y-g-b-p-t-tomato-ra");
   });
 
-  test("a variant from the curated menu replaces a deck with an empty place", () => {
+  test("a variant from the curated menu replaces the selected deck", () => {
     showPage();
     fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
-    fireEvent.click(screen.getByRole("button", { name: "8 suits" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Purple" }).at(-1)!);
     fireEvent.change(getInput("create-game-variant-dropdown1"), {
       target: {
         value: "Other curated variants",
       },
     });
-    // The form still has its last variant, and the player picks it again.
+    // The player explicitly picks a curated variant.
     const [recipe, onPick] = showCuratedVariantsModal.mock.calls[0]!;
     act(() => {
       onPick(recipe);
@@ -607,7 +661,7 @@ describe("CreateGame", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tomato" }));
     expect(
       store.getState().session.settings.createTable.options.variantRecipe,
-    ).toBe("r-y-g-b-tomato");
+    ).toBe("r-y-g-b-p-tomato");
 
     // Escape closes the picker, and the chosen suit stays in the row. The deck card and the chip in
     // the row come before the chip in the picker.
@@ -627,7 +681,7 @@ describe("CreateGame", () => {
   test("a deck card's menu reverses its suit, and Escape closes it", () => {
     showPage();
     fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
-    fireEvent.click(screen.getByRole("button", { name: "Red" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Red" })[0]!);
 
     screen.getByRole("dialog", { name: "Red" });
     fireEvent.click(screen.getByRole("checkbox", { name: /Reversed/u }));

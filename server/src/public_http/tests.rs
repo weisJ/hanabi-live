@@ -404,8 +404,8 @@ async fn public_database_routes_filters_privacy_exports_and_html() {
         ("/api/v1/history/Alice?limit=1", 3, 1),
         ("/api/v1/history/Alice/Bob?filter[score]=25", 1, 1),
         ("/api/v1/history/Alice?filter[recipe]=r-y-g-b-p-t", 1, 1),
-        // The same suits in another order find the same variant.
-        ("/api/v1/history/Alice?filter[recipe]=t-r-y-g-b-p", 1, 1),
+        // Recipes match the stored suit order exactly.
+        ("/api/v1/history/Alice?filter[recipe]=t-r-y-g-b-p", 0, 0),
         // A recipe that no variant has has no games.
         (
             "/api/v1/history/Alice?filter[recipe]=r-y-g-b-bk-wh_3crit_alt",
@@ -1397,7 +1397,7 @@ fn each_curated_recipe_is_the_most_canonical_recipe_of_its_game() {
     {
         let name = hanabi_engine::recipe_name(recipe).unwrap();
         let variant = hanabi_engine::variant_from_recipe(recipe, 0, &name).unwrap();
-        // A table that asks for a recipe gets the variant of the most canonical one.
+        // Curated recipes already use the preferred form of their game.
         assert_eq!(
             hanabi_engine::most_canonical_recipe(&variant, || false)
                 .unwrap()

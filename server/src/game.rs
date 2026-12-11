@@ -356,6 +356,60 @@ mod tests {
     }
 
     #[test]
+    fn ordered_variants_preserve_existing_seeds_and_replay_suit_indexes() -> Result<()> {
+        let old_seed = "p2v0s1";
+        let old_deck = standard_deck(old_seed)?;
+        let old_game = Game::new(old_deck.clone())?;
+        let saved_old = serde_json::to_value(&old_game)?;
+        let recipe = "y-r-g-b-p";
+        let variant = hanabi_engine::add_variant(hanabi_engine::variant_from_recipe(
+            recipe,
+            31_000,
+            &hanabi_engine::recipe_name(recipe)?,
+        )?)?;
+        let seed = format!("{}1", seed_prefix(2, variant.id));
+        let setup = GameSetup {
+            options: Options {
+                variant_id: variant.id,
+                ..Options::default()
+            },
+            player_names: vec!["Alice".into(), "Bob".into()],
+            seed: Some(seed.clone()),
+            deck: None,
+            interpretation: hanabi_engine::Interpretation::Live,
+        };
+        let mut game = Game::create(setup.clone())?;
+        let actor = game.active_player_index;
+        let order = game.players[actor].hand[0];
+        game.apply(
+            actor,
+            PlayerAction::Play(hanabi_protocol::TargetCard {
+                order: hanabi_protocol::CardOrder::new(order).unwrap(),
+            }),
+        )?;
+        let restored: Game = serde_json::from_value(serde_json::to_value(&game)?)?;
+        assert_eq!(restored.state(), game.state());
+        let replay = Game::replay(
+            GameSetup {
+                interpretation: hanabi_engine::Interpretation::Recorded,
+                ..setup
+            },
+            &game.actions,
+        )?;
+        assert_eq!(replay.actions, game.actions);
+        assert_eq!(replay.deck, game.deck);
+        assert_eq!(replay.players, game.players);
+        assert_eq!(replay.seed.as_deref(), Some(seed.as_str()));
+        assert_eq!(replay.options.variant()?.recipe, recipe);
+        assert_eq!(replay.options.variant()?.suits[0].name, "Yellow");
+        assert_eq!(standard_deck(old_seed)?, old_deck);
+        let restored_old: Game = serde_json::from_value(saved_old)?;
+        assert_eq!(restored_old.state(), old_game.state());
+        assert_eq!(restored_old.options.variant()?.name, "No Variant");
+        Ok(())
+    }
+
+    #[test]
     fn games_keep_the_time_of_each_turn() {
         let mut game = Game::new(standard_deck("p2v0s1").unwrap()).unwrap();
         for elapsed in [Some(4000), None, Some(2500)] {
