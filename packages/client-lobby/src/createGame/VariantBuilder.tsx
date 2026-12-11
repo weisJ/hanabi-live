@@ -1,4 +1,5 @@
 import { getCardBackgroundCss } from "@hanabi-live/client-core/cardArt/suitGradient.ts";
+import { ExpertBuilder } from "./ExpertBuilder.tsx";
 // The variant builder of Create Game: rows of suits and rules that a player turns on and off, and
 // the deck of the variant that they make.
 
@@ -51,6 +52,7 @@ import {
   ABUNDANT_ICON,
   CRITICAL_ICON,
   dropUselessRules,
+  enterExpertMode,
   getAbundantBlockReason,
   getAbundantDescription,
   getChangeBlockReason,
@@ -65,6 +67,7 @@ import {
   getIncompleteReason,
   getInvertedIds,
   getMissingSuits,
+  getNormalChoice,
   getOtherVersion,
   getParts,
   getRecipe,
@@ -143,6 +146,8 @@ export function VariantBuilder({
   /** The recipe of the variant that the form shows. */
   readonly recipe: string;
 }): React.JSX.Element {
+  const [normalWarning, setNormalWarning] = useState(false);
+  const expertModeId = useId();
   const parts = getParts();
   const [choice, setChoice] = useState<Choice>(() => getChoice(formRecipe));
   const recipe = getRecipe(choice);
@@ -177,7 +182,10 @@ export function VariantBuilder({
   }
 
   const deckIds = getDeckSuitIds(choice);
-  const deck = getDeckVariant(choice, getRecipeName(recipe));
+  const deck = getDeckVariant(
+    choice,
+    choice.expert === undefined ? getRecipeName(recipe) : "Expert variant",
+  );
   const tableVariant = useTableVariant(
     incompleteReason === undefined ? recipe : undefined,
     deck.name,
@@ -211,97 +219,177 @@ export function VariantBuilder({
   );
   return (
     <div className="tw:flex tw:w-full tw:flex-col tw:gap-[1.5em]">
-      <Deck
-        actions={{
-          onToggleDark: (id) => {
-            choose(toggleDark(choice, id));
-          },
-          onToggleInverted: (id) => {
-            choose(toggleInverted(choice, id));
-          },
-          onToggleReversed: (id) => {
-            choose(toggleReversed(choice, id));
-          },
-          onRemove: (id) => {
-            choose(toggleSuit(choice, id));
-          },
-          onDrop: (id, destination) => {
-            choose(moveSuitTo(choice, id, destination));
-          },
-          onMove: (id, direction) => {
-            choose(moveSuit(choice, id, direction));
-          },
-          getDarkBlockReason: (id) =>
-            getSmallDeckBlockReason(choice, toggleDark(choice, id)),
-          getUselessInvertReason: (id) => getUselessInvertReason(choice, id),
-          getUselessReverseReason: (id) => getUselessReverseReason(choice, id),
-          getRemoveBlockReason: (id) =>
-            getChangeBlockReason(choice, toggleSuit(choice, id)),
-        }}
-        chosen={deckIds}
-        ids={deckIds}
-        incompleteReason={incompleteReason}
-        inverted={getInvertedIds(choice)}
-        layout={deckLayout}
-        missing={getMissingSuits(choice)}
-        onApply={
-          tableVariant === undefined
-            ? undefined
-            : () => {
-                choose(getChoice(tableVariant.recipe));
+      <div
+        className="tw:flex tw:items-center tw:gap-2"
+        ref={tooltipRef(
+          choice.flags.has("updown") || choice.flags.has("sudoku")
+            ? "Turn off Up or Down and Sudoku before using expert mode."
+            : undefined,
+        )}
+      >
+        <input
+          checked={choice.expert !== undefined}
+          disabled={choice.flags.has("updown") || choice.flags.has("sudoku")}
+          id={expertModeId}
+          onChange={(event) => {
+            if (event.target.checked) {
+              choose(enterExpertMode(choice));
+            } else {
+              const normal = getNormalChoice(choice);
+              if (normal.losesRules) {
+                setNormalWarning(true);
+              } else {
+                choose(normal.choice);
               }
-        }
-        onRecipe={(found) => {
-          choose(getChoice(found));
-        }}
-        onReset={
-          recipe === DEFAULT_VARIANT_RECIPE
-            ? undefined
-            : () => {
-                choose(getChoice(DEFAULT_VARIANT_RECIPE));
-              }
-        }
-        reverseBlocker={getReverseBlocker(choice)}
-        reversed={getReversedIds(choice)}
-        tableVariantName={tableVariant?.name}
-        variant={deck}
-      />
+            }
+          }}
+          type="checkbox"
+        />
+        <label htmlFor={expertModeId}>Expert mode</label>
+      </div>
+      {normalWarning && (
+        <div
+          aria-label="Switch to normal mode"
+          className="tw:flex tw:flex-wrap tw:gap-2 tw:rounded-md tw:border tw:border-solid tw:border-border tw:bg-surface-sunken tw:p-3"
+          role="alertdialog"
+        >
+          <p className="tw:m-0 tw:w-full">
+            Normal mode cannot keep all of these card rules. Switching will
+            replace them with the closest normal settings.
+          </p>
+          <button
+            className="tw:cursor-pointer tw:rounded-md tw:border tw:border-solid tw:border-border tw:bg-surface tw:px-3 tw:py-1 tw:text-text"
+            onClick={() => {
+              setNormalWarning(false);
+            }}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            className="tw:cursor-pointer tw:rounded-md tw:border tw:border-solid tw:border-border tw:bg-surface tw:px-3 tw:py-1 tw:text-text"
+            onClick={() => {
+              choose(getNormalChoice(choice).choice);
+              setNormalWarning(false);
+            }}
+            type="button"
+          >
+            Switch to normal mode
+          </button>
+        </div>
+      )}
+      {choice.expert === undefined ? (
+        <Deck
+          actions={{
+            onToggleDark: (id) => {
+              choose(toggleDark(choice, id));
+            },
+            onToggleInverted: (id) => {
+              choose(toggleInverted(choice, id));
+            },
+            onToggleReversed: (id) => {
+              choose(toggleReversed(choice, id));
+            },
+            onRemove: (id) => {
+              choose(toggleSuit(choice, id));
+            },
+            onDrop: (id, destination) => {
+              choose(moveSuitTo(choice, id, destination));
+            },
+            onMove: (id, direction) => {
+              choose(moveSuit(choice, id, direction));
+            },
+            getDarkBlockReason: (id) =>
+              getSmallDeckBlockReason(choice, toggleDark(choice, id)),
+            getUselessInvertReason: (id) => getUselessInvertReason(choice, id),
+            getUselessReverseReason: (id) =>
+              getUselessReverseReason(choice, id),
+            getRemoveBlockReason: (id) =>
+              getChangeBlockReason(choice, toggleSuit(choice, id)),
+          }}
+          chosen={deckIds}
+          ids={deckIds}
+          incompleteReason={incompleteReason}
+          inverted={getInvertedIds(choice)}
+          layout={deckLayout}
+          missing={getMissingSuits(choice)}
+          onApply={
+            tableVariant === undefined
+              ? undefined
+              : () => {
+                  choose(getChoice(tableVariant.recipe));
+                }
+          }
+          onRecipe={(found) => {
+            choose(getChoice(found));
+          }}
+          onReset={
+            recipe === DEFAULT_VARIANT_RECIPE
+              ? undefined
+              : () => {
+                  choose(getChoice(DEFAULT_VARIANT_RECIPE));
+                }
+          }
+          reverseBlocker={getReverseBlocker(choice)}
+          reversed={getReversedIds(choice)}
+          tableVariantName={tableVariant?.name}
+          variant={deck}
+        />
+      ) : (
+        <ExpertBuilder choice={choice} choose={choose} />
+      )}
 
-      <PartSection heading="Suits">
-        <PartRow label="Normal">
-          {parts.suits.filter(({ group }) => group === "normal").map(suitChip)}
-        </PartRow>
-        <PartRow label="Special">
-          {parts.suits.filter(({ group }) => group === "special").map(suitChip)}
-        </PartRow>
-        <PartRow label="Colored">
-          {/* The colored suits that the deck has show in the row, and the picker has them all. */}
-          {coloredSuits
-            .filter(({ id }) => getChosenVersion(choice, id) !== undefined)
-            .map(suitChip)}
-          <AddPicker label="Add" name="Add a colored suit">
-            {COLORED_SUIT_GROUPS.map(({ group, label }) => (
-              <PickerGroup key={group} label={label}>
-                {coloredSuits
-                  .filter((part) => part.group === group)
-                  .map(suitChip)}
-              </PickerGroup>
-            ))}
-          </AddPicker>
-        </PartRow>
-      </PartSection>
+      {choice.expert === undefined && (
+        <PartSection heading="Suits">
+          <PartRow label="Normal">
+            {parts.suits
+              .filter(({ group }) => group === "normal")
+              .map(suitChip)}
+          </PartRow>
+          <PartRow label="Special">
+            {parts.suits
+              .filter(({ group }) => group === "special")
+              .map(suitChip)}
+          </PartRow>
+          <PartRow label="Colored">
+            {/* The colored suits that the deck has show in the row, and the picker has them all. */}
+            {coloredSuits
+              .filter(({ id }) => getChosenVersion(choice, id) !== undefined)
+              .map(suitChip)}
+            <AddPicker label="Add" name="Add a colored suit">
+              {COLORED_SUIT_GROUPS.map(({ group, label }) => (
+                <PickerGroup key={group} label={label}>
+                  {coloredSuits
+                    .filter((part) => part.group === group)
+                    .map(suitChip)}
+                </PickerGroup>
+              ))}
+            </AddPicker>
+          </PartRow>
+        </PartSection>
+      )}
 
-      <PartSection heading="Ranks">
-        {DEFAULT_CARD_RANKS.map((rank) => (
-          <RankRow
-            choice={choice}
-            choose={choose}
-            key={rank}
-            rank={rank}
-            rules={parts.specialRanks}
-          />
-        ))}
-      </PartSection>
+      <fieldset
+        className="tw:m-0 tw:min-w-0 tw:border-0 tw:p-0"
+        disabled={choice.expert !== undefined}
+      >
+        {choice.expert !== undefined && (
+          <p className="tw:text-sm tw:text-text-label">
+            Edit ranks in the expert area.
+          </p>
+        )}
+        <PartSection heading="Ranks">
+          {DEFAULT_CARD_RANKS.map((rank) => (
+            <RankRow
+              choice={choice}
+              choose={choose}
+              key={rank}
+              rank={rank}
+              rules={parts.specialRanks}
+            />
+          ))}
+        </PartSection>
+      </fieldset>
 
       <PartSection heading="Rules">
         <FlagRow

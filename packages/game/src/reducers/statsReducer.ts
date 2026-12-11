@@ -1,3 +1,4 @@
+import { getStackSize } from "../rules/playStacks.ts";
 // Functions for calculating running statistics such as efficiency and pace as a result of each
 // action.
 
@@ -101,7 +102,8 @@ function statsReducerFunction(
 
         if (
           playStack !== undefined
-          && playStack.length === variant.stackSize
+          && playStack.length
+            === getStackSize(variant, action.identity.suitIndex)
           && previousGameState.clueTokens === gameState.clueTokens
           && !variant.throwItInAHole // We do not get an extra clue in some variants.
         ) {
@@ -256,6 +258,7 @@ function setScoreStats(
     discardClueTokenValue,
     suitCompleteClueTokenValue,
     unadjustedClueTokens,
+    variant.suits.map((_suit, index) => getStackSize(variant, index)),
   );
   statsState.cluesStillUsableNotRounded = getCluesStillUsableNotRounded(
     score,
@@ -267,6 +270,7 @@ function setScoreStats(
     discardClueTokenValue,
     suitCompleteClueTokenValue,
     unadjustedClueTokens,
+    variant.suits.map((_suit, index) => getStackSize(variant, index)),
   );
 
   // Check if the final round has effectively started because it is guaranteed to start in a fixed

@@ -4,8 +4,10 @@ import { describe, expect, test } from "vitest";
 import { TEST_RECIPES, setTestVariantNames } from "../test/variantNames.ts";
 import type { Choice } from "./variantBuilder.ts";
 import {
+  addExpertSuit,
   canBeCritical,
   dropUselessRules,
+  enterExpertMode,
   getAbundantBlockReason,
   getChangeBlockReason,
   getChoice,
@@ -13,6 +15,7 @@ import {
   getFlagBlockReason,
   getFlagTooltip,
   getNoRoomReason,
+  getNormalChoice,
   getParts,
   getRecipe,
   getReverseBlocker,
@@ -23,8 +26,12 @@ import {
   getSuitToggleBlockReason,
   getUselessInvertReason,
   getUselessReverseReason,
+  isExpertAppearanceUsed,
+  moveExpertSuit,
   moveSuit,
   moveSuitTo,
+  setExpertAppearance,
+  setExpertCard,
   setRankRule,
   toggleCriticalRank,
   toggleDark,
@@ -300,5 +307,41 @@ describe("variant builder", () => {
       "r-y-g-b-p_extracard_lesscard",
     );
     expect(getReverseBlocker(getChoice("r-y-g-b-p_updown"))).toBeUndefined();
+  });
+});
+
+describe("expert builder", () => {
+  test("carries rank settings over and returns to the same normal recipe", () => {
+    const original = getChoice("r-y-g-b-p_1pi_3crit_2abundant");
+    const expanded = enterExpertMode(original);
+    expect(getNormalChoice(expanded).losesRules).toBe(false);
+    expect(getRecipe(getNormalChoice(expanded).choice)).toBe(
+      getRecipe(original),
+    );
+    expect(getChoice(getRecipe(expanded)).expert).toEqual(expanded.expert);
+  });
+  test("keeps card rules when changing appearance and blocks repeated base appearances", () => {
+    const original = enterExpertMode(FIVE_SUITS);
+    const changed = setExpertCard(original, 0, 1, {
+      copies: 0,
+      clueColors: [],
+      clueRanks: [],
+      inverted: true,
+    });
+    const renamed = setExpertAppearance(changed, 0, "ra");
+    expect(renamed.expert).toEqual(changed.expert);
+    expect(isExpertAppearanceUsed(renamed, "ra.dark")).toBe(true);
+    expect(setExpertAppearance(renamed, 1, "ra.dark")).toEqual(renamed);
+    expect(getNormalChoice(changed).losesRules).toBe(true);
+  });
+  test("moves rules with their suit and prepopulates only a newly added suit", () => {
+    const original = enterExpertMode(FIVE_SUITS);
+    const changed = setExpertCard(original, 0, 1, { copies: 0 });
+    const moved = moveExpertSuit(changed, 0, 1);
+    expect(moved.suits[1]?.id).toBe("r");
+    expect(moved.expert?.suits[1]).toEqual(changed.expert?.suits[0]);
+    const added = addExpertSuit(changed, "ra");
+    expect(added.expert?.suits.slice(0, -1)).toEqual(changed.expert?.suits);
+    expect(added.expert?.suits.at(-1)?.cards[0]?.clueColors).toHaveLength(5);
   });
 });

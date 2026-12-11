@@ -5,7 +5,11 @@ import type {
   StackDirection,
   SuitIndex,
 } from "@hanabi-live/game";
-import { getTotalCardsInDeck, hasReversedSuits } from "@hanabi-live/game";
+import {
+  getLastPlayedRank,
+  getTotalCardsInDeck,
+  hasReversedSuits,
+} from "@hanabi-live/game";
 import equal from "fast-deep-equal";
 import type Konva from "konva";
 import { CARD_ANIMATION_LENGTH_SECONDS } from "../../../constants.ts";
@@ -207,6 +211,26 @@ export function onPlayStacksChanged(
     playStack.hideCardsUnderneathTheTopCard();
   }
 
+  if (globals.variant.expert !== undefined) {
+    const visible = globals.state.visibleState;
+    if (visible !== undefined) {
+      for (const [index, stack] of playStacks.entries()) {
+        const suitIndex = index as SuitIndex;
+        const direction = visible.playStackDirections[suitIndex];
+        if (direction !== undefined) {
+          globals.elements.suitLabelTexts[index]?.fitText(
+            getStackDirectionLabel(
+              globals.variant,
+              suitIndex,
+              direction,
+              getLastPlayedRank(stack, visible.deck),
+            ),
+          );
+        }
+      }
+      globals.layers.UI.batchDraw();
+    }
+  }
   if (globals.variant.sudoku) {
     const labels = getSudokuStackLabels(
       globals.variant,

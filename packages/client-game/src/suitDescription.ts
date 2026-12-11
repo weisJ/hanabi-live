@@ -2,7 +2,11 @@
 // that make it special.
 
 import type { Color, Rank, Suit, SuitIndex, Variant } from "@hanabi-live/game";
-import { START_CARD_RANK, isCardTouchedByClueColor } from "@hanabi-live/game";
+import {
+  START_CARD_RANK,
+  isCardTouchedByClueColor,
+  isCardTouchedByClueRank,
+} from "@hanabi-live/game";
 import { getSuitAbbreviationForVariant } from "./abbreviations.ts";
 import {
   getDeceptiveRankOfSuit,
@@ -39,6 +43,29 @@ function getSuitRuleLines(
     return [];
   }
   const lines: string[] = [];
+  const expert = variant.expert?.suits[suitIndex];
+  if (expert !== undefined) {
+    lines.push(
+      `Play order: ${expert.cards
+        .filter((card) => card.copies > 0)
+        .map((card) => card.rank)
+        .join(" &#8594; ")}`,
+    );
+    for (const card of expert.cards.toSorted((a, b) => a.rank - b.rank)) {
+      const colors = variant.clueColors
+        .filter((color) =>
+          isCardTouchedByClueColor(variant, color, suit, card.rank),
+        )
+        .map(getColorHtml);
+      const ranks = variant.clueRanks.filter((rank) =>
+        isCardTouchedByClueRank(variant, rank, suitIndex, suit, card.rank),
+      );
+      lines.push(
+        `${card.rank} (${card.copies} copies${card.inverted ? ", inverted" : ""}): Colors: ${colors.length === 0 ? "none" : colors.join(", ")}; Numbers: ${ranks.length === 0 ? "none" : ranks.join(", ")}`,
+      );
+    }
+    return lines;
+  }
 
   if (suit.oneOfEach) {
     lines.push("Every card is unique.");

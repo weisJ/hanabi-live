@@ -38,6 +38,17 @@ export function getNextPlayableRanksAfter(
   playStackStarts: GameState["playStackStarts"],
   variant: Variant,
 ): readonly number[] {
+  const order = getExpertPlayOrder(variant, suitIndex);
+  if (order !== undefined) {
+    const index =
+      currentlyPlayedRank === undefined
+        ? 0
+        : order.indexOf(currentlyPlayedRank) + 1;
+    const next = order[index];
+    return next === undefined || playStackDirection === StackDirection.Finished
+      ? []
+      : [next];
+  }
   switch (playStackDirection) {
     case StackDirection.Undecided: {
       return currentlyPlayedRank === START_CARD_RANK
@@ -103,6 +114,9 @@ export function getInitialStackDirection(
   suitIndex: SuitIndex,
   variant: Variant,
 ): StackDirection {
+  if (variant.expert !== undefined) {
+    return StackDirection.Up;
+  }
   if (variant.upOrDown) {
     return StackDirection.Undecided;
   }
@@ -125,7 +139,13 @@ export function getStackDirectionAfterPlay(
   playedRank: Rank,
   playStackStart: Rank | undefined,
   variant: Variant,
+  suitIndex?: SuitIndex,
 ): StackDirection {
+  if (suitIndex !== undefined && variant.expert !== undefined) {
+    return getExpertPlayOrder(variant, suitIndex)?.at(-1) === playedRank
+      ? StackDirection.Finished
+      : StackDirection.Up;
+  }
   if (variant.sudoku) {
     return playStackStart !== undefined
       && playedRank === getPreviousSudokuRank(playStackStart, variant)
@@ -179,4 +199,18 @@ export function getStackStartRank(
 
   const bottomCard = deck[bottomCardOrder];
   return bottomCard === undefined ? undefined : bottomCard.rank;
+}
+
+/** The required ranks of an expert suit, omitting cards that have no copies. */
+export function getExpertPlayOrder(
+  variant: Variant,
+  suitIndex: number,
+): readonly Rank[] | undefined {
+  return variant.expert?.suits[suitIndex]?.cards
+    .filter((card) => card.copies > 0)
+    .map((card) => card.rank);
+}
+
+export function getStackSize(variant: Variant, suitIndex: number): number {
+  return getExpertPlayOrder(variant, suitIndex)?.length ?? variant.stackSize;
 }

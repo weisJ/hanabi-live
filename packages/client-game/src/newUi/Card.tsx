@@ -2304,7 +2304,7 @@ export function getFaceColors(
   // that a prism card looks paler than a card of that color. A card of unknown rank uses the suit
   // color.
   let tint = fill;
-  if (rank !== undefined && suit.prism) {
+  if (rank !== undefined && suit.prism && variant.expert === undefined) {
     const prismColor = getColorForPrismCard(variant, rank);
     const rankTint = colorblindMode
       ? prismColor.fillColorblind

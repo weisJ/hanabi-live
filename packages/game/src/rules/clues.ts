@@ -169,6 +169,12 @@ export function doesCardMatchClueColor(
   cardSuit: Suit,
   cardRank: Rank,
 ): boolean {
+  const card = variant.expert?.suits[
+    variant.suits.indexOf(cardSuit)
+  ]?.cards.find((candidate) => candidate.rank === cardRank);
+  if (card !== undefined) {
+    return card.clueColors.includes(clueColor.name);
+  }
   if (variant.synesthesia && !cardSuit.noClueRanks) {
     // A card matches if it would match a prism card, in addition to normal color matches. This
     // applies even to suits that color clues do not touch, such as White.
@@ -261,6 +267,12 @@ export function doesCardMatchClueRank(
   cardSuit: Suit,
   cardRank: Rank,
 ): boolean {
+  const card = variant.expert?.suits
+    .at(cardSuitIndex)
+    ?.cards.find((candidate) => candidate.rank === cardRank);
+  if (card !== undefined) {
+    return card.clueRanks.includes(clueRank);
+  }
   if (cardSuit.allClueRanks) {
     return true;
   }

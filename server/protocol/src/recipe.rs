@@ -144,6 +144,7 @@ pub struct Recipe {
     pub suits: Vec<RecipeSuit>,
     pub ranks: Vec<RankModifier>,
     pub flags: Vec<RecipeFlag>,
+    pub expert: Option<crate::ExpertRules>,
 }
 
 /// Whether `text` is a non-empty run of lowercase ASCII letters.
@@ -219,7 +220,11 @@ impl std::str::FromStr for Recipe {
     type Err = anyhow::Error;
 
     fn from_str(recipe: &str) -> Result<Self> {
-        let mut tokens = recipe.split(crate::RECIPE_MODIFIER_SEPARATOR);
+        let (base, encoded) = recipe
+            .split_once(crate::EXPERT_RECIPE_SEPARATOR)
+            .map_or((recipe, None), |(base, encoded)| (base, Some(encoded)));
+        let expert = encoded.map(decode_expert).transpose()?;
+        let mut tokens = base.split(crate::RECIPE_MODIFIER_SEPARATOR);
         let suits = tokens
             .next()
             .unwrap_or_default()
@@ -258,6 +263,17 @@ impl std::str::FromStr for Recipe {
             suits,
             ranks,
             flags,
+            expert,
+        })
+        .and_then(|parsed| {
+            if let Some(expert) = &parsed.expert {
+                check_expert(expert, parsed.suits.len())?;
+                ensure!(
+                    parsed.to_string() == recipe,
+                    "Expert recipe is not canonical."
+                );
+            }
+            Ok(parsed)
         })
     }
 }
@@ -295,8 +311,91 @@ impl fmt::Display for Recipe {
                 flag.name()
             )?;
         }
+        if let Some(expert) = &self.expert {
+            write!(
+                formatter,
+                "{}{}",
+                crate::EXPERT_RECIPE_SEPARATOR,
+                encode_expert(expert)
+            )?;
+        }
         Ok(())
     }
+}
+
+fn encode_expert(expert: &crate::ExpertRules) -> String {
+    use std::fmt::Write;
+    let mut encoded = String::new();
+    for byte in serde_json::to_vec(expert).expect("expert rules serialize") {
+        write!(encoded, "{byte:02x}").expect("writing a string succeeds");
+    }
+    encoded
+}
+
+fn decode_expert(encoded: &str) -> Result<crate::ExpertRules> {
+    ensure!(
+        encoded.len() <= crate::MAX_DECK_SIZE * 1024 && encoded.len().is_multiple_of(2),
+        "Invalid expert recipe size."
+    );
+    let bytes = encoded
+        .as_bytes()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| {
+            let text = std::str::from_utf8(pair)?;
+            Ok(u8::from_str_radix(text, 16)?)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+fn check_expert(expert: &crate::ExpertRules, suits: usize) -> Result<()> {
+    ensure!(
+        expert.suits.len() == suits,
+        "Expert rules must describe each suit."
+    );
+    ensure_in_order(&expert.clue_colors, "expert clue colors", "expert")?;
+    ensure_in_order(&expert.clue_ranks, "expert clue ranks", "expert")?;
+    let mut total = 0_usize;
+    for suit in &expert.suits {
+        let mut ranks: Vec<i32> = suit.cards.iter().map(|card| card.rank.into()).collect();
+        ranks.sort_unstable();
+        ensure!(
+            ranks == (MIN_RANK..=MAX_RANK).collect::<Vec<_>>(),
+            "Expert suits need each rank exactly once."
+        );
+        ensure!(
+            suit.cards.iter().any(|card| card.copies > 0),
+            "An expert suit needs at least one card."
+        );
+        for card in &suit.cards {
+            ensure!(
+                card.copies <= crate::MAX_DECK_SIZE,
+                "A card cannot exceed {} copies.",
+                crate::MAX_DECK_SIZE
+            );
+            total += card.copies;
+            ensure_in_order(&card.clue_colors, "card clue colors", "expert")?;
+            ensure_in_order(&card.clue_ranks, "card clue ranks", "expert")?;
+            ensure!(
+                card.clue_colors
+                    .iter()
+                    .all(|color| expert.clue_colors.contains(color))
+                    && card
+                        .clue_ranks
+                        .iter()
+                        .all(|rank| expert.clue_ranks.contains(rank)),
+                "A card names an unavailable clue."
+            );
+        }
+    }
+    ensure!(
+        total <= crate::MAX_DECK_SIZE,
+        "The deck cannot exceed {} cards.",
+        crate::MAX_DECK_SIZE
+    );
+    Ok(())
 }
 
 #[cfg(test)]

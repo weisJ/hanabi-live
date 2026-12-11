@@ -257,15 +257,26 @@ export function createVariant(
   // Computed `Variant` properties (part 2)
   // --------------------------------------
 
-  const maxScore = suits.length * stackSize;
+  const { expert } = variantDescription;
+  const maxScore =
+    expert === undefined
+      ? suits.length * stackSize
+      : expert.suits.reduce(
+          (total, suit) =>
+            total + suit.cards.filter((card) => card.copies > 0).length,
+          0,
+        );
 
   const hasInverted =
-    suits.some((suit: Suit) => suit.inverted)
-    || specialRanks.some((special) => special.inverted);
+    expert === undefined
+      ? suits.some((suit: Suit) => suit.inverted)
+        || specialRanks.some((special) => special.inverted)
+      : expert.suits.some((suit) => suit.cards.some((card) => card.inverted));
 
   // Add it to the map.
   const variant: Variant = {
     name,
+    expert,
     suits,
     ranks,
     pips,

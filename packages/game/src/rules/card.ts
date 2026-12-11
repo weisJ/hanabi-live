@@ -71,6 +71,21 @@ export function isCardNeededForMaxScore(
     return false;
   }
 
+  const expertOrder = variant.expert?.suits
+    .at(suitIndex)
+    ?.cards.filter((card) => card.copies > 0)
+    .map((card) => card.rank);
+  if (expertOrder !== undefined) {
+    const index = expertOrder.indexOf(rank);
+    const { isAllDiscarded } = getDiscardHelpers(cardCounts, deck);
+    return (
+      index !== -1
+      && expertOrder
+        .slice(0, index + 1)
+        .every((neededRank) => !isAllDiscarded(suitIndex, neededRank))
+    );
+  }
+
   // Determining if the card needs to be played in variants with reversed suits is more complicated.
   if (hasReversedSuits(variant)) {
     return reversibleIsCardNeededForMaxScore(

@@ -210,6 +210,8 @@ constants! {
     /// The most cards a suit can have. It has 10 cards (three 1s, two each of the 2s to 4s, and one
     /// 5), and each abundant rank adds one.
     const MAX_SUIT_SIZE: usize = 15;
+    /// Separates an expert rules payload from a normal recipe.
+    @game pub const EXPERT_RECIPE_SEPARATOR: &str = "~";
     /// The most cards a deck can have.
     @game pub const MAX_DECK_SIZE: usize = MAX_SUITS * MAX_SUIT_SIZE;
     /// The most actions a game can record.

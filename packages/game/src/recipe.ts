@@ -5,6 +5,9 @@
 
 import type { z } from "zod";
 import {
+  EXPERT_RECIPE_SEPARATOR,
+  expertRulesSchema,
+  MAX_DECK_SIZE,
   MAX_RANK,
   MAX_SUITS,
   MIN_RANK,
@@ -17,6 +20,9 @@ import {
   recipeFlagSchema,
   suitFlagSchema,
 } from "./generated/protocol.ts";
+
+export type ExpertRules = z.infer<typeof expertRulesSchema>;
+export type ExpertCard = ExpertRules["suits"][number]["cards"][number];
 
 export type RecipeFlag = z.infer<typeof recipeFlagSchema>;
 export type SuitFlag = z.infer<typeof suitFlagSchema>;
@@ -46,6 +52,7 @@ export interface Recipe {
   readonly suits: readonly RecipeSuit[];
   readonly ranks: readonly RankModifier[];
   readonly flags: readonly RecipeFlag[];
+  readonly expert?: ExpertRules;
 }
 
 /**
@@ -151,7 +158,12 @@ function parseRankModifier(token: string, recipe: string): RankModifier {
  * modifiers out of order. It does not check that the suits exist, or that the rules make a game.
  */
 export function parseRecipe(recipe: string): Recipe {
-  const [suitsText = "", ...tokens] = recipe.split(RECIPE_MODIFIER_SEPARATOR);
+  const [base = "", encoded, ...extra] = recipe.split(EXPERT_RECIPE_SEPARATOR);
+  if (extra.length > 0) {
+    throw new Error("Invalid expert recipe.");
+  }
+  const expert = encoded === undefined ? undefined : decodeExpert(encoded);
+  const [suitsText = "", ...tokens] = base.split(RECIPE_MODIFIER_SEPARATOR);
   const suits = suitsText
     .split(RECIPE_SUIT_SEPARATOR)
     .map((token) => parseSuit(token, recipe));
@@ -181,10 +193,45 @@ export function parseRecipe(recipe: string): Recipe {
   checkOrder(ranks, compareRankModifiers, "rank modifiers", recipe);
   checkOrder(flags, compareFlags(recipeFlagSchema.options), "flags", recipe);
 
+  if (expert !== undefined) {
+    if (
+      expert.suits.length !== suits.length
+      || expert.suits.some(
+        (suit) =>
+          suit.cards.length !== MAX_RANK
+          || new Set(suit.cards.map((card) => card.rank)).size !== MAX_RANK
+          || suit.cards.some((card) => card.rank > MAX_RANK)
+          || suit.cards.every((card) => card.copies === 0),
+      )
+    ) {
+      throw new Error(
+        "Expert suits need each rank exactly once and at least one card.",
+      );
+    }
+    if (
+      expert.suits
+        .flatMap((suit) => suit.cards)
+        .reduce((total, card) => total + card.copies, 0) > MAX_DECK_SIZE
+    ) {
+      throw new Error(`The deck cannot exceed ${MAX_DECK_SIZE} cards.`);
+    }
+    if (
+      expert.suits.some((suit) =>
+        suit.cards.some(
+          (card) =>
+            card.clueColors.some((color) => !expert.clueColors.includes(color))
+            || card.clueRanks.some((rank) => !expert.clueRanks.includes(rank)),
+        ),
+      )
+    ) {
+      throw new Error("A card names an unavailable clue.");
+    }
+  }
   return {
     suits,
     ranks,
     flags,
+    expert,
   };
 }
 
@@ -208,8 +255,64 @@ export function formatRecipe(recipe: Recipe): string {
     ...ranks.map(({ rank, code }) => `${rank}${code}`),
     ...flags,
   ];
-  return [
-    recipe.suits.map(formatRecipeSuit).join(RECIPE_SUIT_SEPARATOR),
-    ...modifiers,
-  ].join(RECIPE_MODIFIER_SEPARATOR);
+  return (
+    [
+      recipe.suits.map(formatRecipeSuit).join(RECIPE_SUIT_SEPARATOR),
+      ...modifiers,
+    ].join(RECIPE_MODIFIER_SEPARATOR)
+    + (recipe.expert === undefined
+      ? ""
+      : EXPERT_RECIPE_SEPARATOR + encodeExpert(recipe.expert))
+  );
+}
+
+/** Canonical JSON as UTF-8 hex keeps expert recipes safe in URLs and existing recipe fields. */
+function encodeExpert(expert: ExpertRules): string {
+  const canonical: ExpertRules = {
+    clueColors: sortedExpertClues(expert.clueColors),
+    clueRanks: sortedExpertClues(expert.clueRanks),
+    suits: expert.suits.map((suit) => ({
+      cards: suit.cards.map((card) => ({
+        rank: card.rank,
+        copies: card.copies,
+        inverted: card.inverted,
+        clueColors: sortedExpertClues(card.clueColors),
+        clueRanks: sortedExpertClues(card.clueRanks),
+      })),
+    })),
+  };
+  return new TextEncoder().encode(JSON.stringify(canonical)).toHex();
+}
+
+function decodeExpert(encoded: string): ExpertRules {
+  if (!/^(?:[0-9a-f]{2})+$/u.test(encoded)) {
+    throw new Error("Invalid expert recipe encoding.");
+  }
+  const bytes = Uint8Array.fromHex(encoded);
+  const expert = expertRulesSchema.parse(
+    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
+  );
+  if (
+    [
+      expert.clueColors,
+      expert.clueRanks,
+      ...expert.suits.flatMap((suit) =>
+        suit.cards.flatMap((card) => [card.clueColors, card.clueRanks]),
+      ),
+    ].some((values) => new Set<string | number>(values).size !== values.length)
+  ) {
+    throw new Error("Expert clue lists must not repeat.");
+  }
+  if (encodeExpert(expert) !== encoded) {
+    throw new Error("Expert recipe is not canonical.");
+  }
+  return expert;
+}
+
+function sortedExpertClues<T extends string | number>(
+  values: readonly T[],
+): readonly T[] {
+  const result = [...values];
+  result.sort((a, b) => (a < b ? -1 : Number(a > b)));
+  return result;
 }

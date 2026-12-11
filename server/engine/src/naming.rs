@@ -240,6 +240,14 @@ const TOTALLY_BLIND: &str = "Totally Blind";
 /// Number Blind together are "Totally Blind", a set of `SUIT_SETS` takes its one name, and the
 /// default recipe is "No Variant".
 pub fn recipe_name(recipe: &str) -> Result<String> {
+    if recipe.parse::<Recipe>()?.expert.is_some() {
+        let hash = recipe
+            .bytes()
+            .fold(14_695_981_039_346_656_037_u64, |hash, byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+            });
+        return Ok(format!("Expert ({hash:016x})"));
+    }
     let canonical = crate::catalog::canonical_recipe(recipe)?;
     if canonical != recipe {
         return Ok(format!("{} [{recipe}]", recipe_name(&canonical)?));

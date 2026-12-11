@@ -29,6 +29,8 @@ of the repository.
 - When a game ends, the table chat now says how, such as: "The players scored 25
   points."
 - The website is now called Hanab Party, with updated logos.
+- The variant builder has an expert mode for card counts, play order, inversion,
+  and clue matches.
 
 ## December 8th, 2026
 

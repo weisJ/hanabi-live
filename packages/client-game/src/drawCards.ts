@@ -743,7 +743,7 @@ function getSuitStyle(
     }
   }
 
-  if (suit.prism) {
+  if (suit.prism && variant.expert === undefined) {
     // Prism cards have a custom color depending on their rank. A stack base and a card of unknown
     // rank have no rank, so they use the suit color.
     if (typeof rank !== "number") {

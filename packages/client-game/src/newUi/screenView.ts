@@ -283,6 +283,7 @@ export function getStacks(
           suitIndex,
           visibleState.playStackDirections[suitIndex]
             ?? StackDirection.Undecided,
+          rankOf(top),
         ),
     };
   });

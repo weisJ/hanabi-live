@@ -51,6 +51,9 @@ export function showsInvertedSign(suit: Suit, variant: Variant): boolean {
  * Whether the game screens show the names of the suits, since a glance would not tell them apart.
  */
 export function shouldShowSuitNames(variant: Variant): boolean {
+  if (variant.expert !== undefined) {
+    return true;
+  }
   // A dark suit looks like its light suit, and an "Ambiguous" suit is touched by a color whose name
   // it does not have. Thus, these suits are not easily identifiable at a glance, and we want to
   // show the suit names for the variant.
