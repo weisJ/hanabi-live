@@ -283,29 +283,61 @@ pub(crate) const ACHIEVEMENTS: &[Definition] = &[
             goal: 100,
         },
     },
-    wins(AchievementId::Black10Wins, "Pitch Black", "r-y-g-b-p-bk"),
+    wins_in_either(
+        AchievementId::Black10Wins,
+        "Pitch Black",
+        ["r-y-g-b-bk", "r-y-g-b-p-bk"],
+    ),
     wins_in_either(
         AchievementId::Rainbow10Wins,
         "Rainbow Wrangler",
         ["r-y-g-b-ra", "r-y-g-b-p-ra"],
     ),
-    wins(AchievementId::Pink10Wins, "Tickled Pink", "r-y-g-b-pi"),
-    wins(AchievementId::White10Wins, "Whiteout", "r-y-g-b-wh"),
-    wins(AchievementId::Brown10Wins, "Brown Belt", "r-y-g-b-br"),
-    wins(AchievementId::Omni10Wins, "Omnipotent", "r-y-g-b-om"),
-    wins(AchievementId::Null10Wins, "Null and Void", "r-y-g-b-nu"),
-    wins(
+    wins_in_either(
+        AchievementId::Pink10Wins,
+        "Tickled Pink",
+        ["r-y-g-b-pi", "r-y-g-b-p-pi"],
+    ),
+    wins_in_either(
+        AchievementId::White10Wins,
+        "Whiteout",
+        ["r-y-g-b-wh", "r-y-g-b-p-wh"],
+    ),
+    wins_in_either(
+        AchievementId::Brown10Wins,
+        "Brown Belt",
+        ["r-y-g-b-br", "r-y-g-b-p-br"],
+    ),
+    wins_in_either(
+        AchievementId::Omni10Wins,
+        "Omnipotent",
+        ["r-y-g-b-om", "r-y-g-b-p-om"],
+    ),
+    wins_in_either(
+        AchievementId::Null10Wins,
+        "Null and Void",
+        ["r-y-g-b-nu", "r-y-g-b-p-nu"],
+    ),
+    wins_in_either(
         AchievementId::MuddyRainbow10Wins,
         "Stuck in the Mud",
-        "r-y-g-b-brra",
+        ["r-y-g-b-brra", "r-y-g-b-p-brra"],
     ),
-    wins(
+    wins_in_either(
         AchievementId::LightPink10Wins,
         "Light Touch",
-        "r-y-g-b-whpi",
+        ["r-y-g-b-whpi", "r-y-g-b-p-whpi"],
     ),
-    wins(AchievementId::Prism10Wins, "Prismatic", "r-y-g-b-pr"),
-    wins(AchievementId::Orange10Wins, "Citrus Twist", "r-y-g-b-or"),
+    wins_in_either(
+        AchievementId::Prism10Wins,
+        "Prismatic",
+        ["r-y-g-b-pr", "r-y-g-b-p-pr"],
+    ),
+    wins_in_either(
+        AchievementId::Orange10Wins,
+        "Citrus Twist",
+        ["r-y-g-b-or", "r-y-g-b-p-or"],
+    ),
     Definition {
         id: AchievementId::DarkSuitsWins,
         name: "Lights Out",
