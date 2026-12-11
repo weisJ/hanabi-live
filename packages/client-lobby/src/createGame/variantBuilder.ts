@@ -2351,6 +2351,10 @@ function expertDistance(target: ExpertRules, choice: Choice): number {
       distance +=
         Math.abs(card.copies - match.copies)
         + Number(card.inverted !== match.inverted)
+        + Number(
+          (card.givesClue ?? card.rank === MAX_RANK)
+            !== (match.givesClue ?? match.rank === MAX_RANK),
+        )
         + difference(card.clueColors, match.clueColors)
         + difference(card.clueRanks, match.clueRanks);
     }

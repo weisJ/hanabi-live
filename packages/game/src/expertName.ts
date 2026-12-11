@@ -6,6 +6,7 @@ import {
   DEFAULT_CARD_RANKS,
   EXPERT_COLOR_CODES,
   expertRulesSchema,
+  MAX_RANK,
 } from "./generated/protocol.ts";
 import type { ExpertCard, ExpertRules, Recipe } from "./recipe.ts";
 import { formatRecipe, formatRecipeSuit, parseRecipe } from "./recipe.ts";
@@ -130,6 +131,8 @@ function sameCard(first: ExpertCard, second: ExpertCard): boolean {
     first.rank === second.rank
     && first.copies === second.copies
     && first.inverted === second.inverted
+    && (first.givesClue ?? first.rank === MAX_RANK)
+      === (second.givesClue ?? second.rank === MAX_RANK)
     && colorCode(first.clueColors) === colorCode(second.clueColors)
     && first.clueRanks.join("") === second.clueRanks.join("")
   );
@@ -194,7 +197,12 @@ export function getExpertName(recipe: Recipe): string {
             inheritColors && inheritRank
               ? ""
               : `:${inheritColors ? "-" : colorCode(card.clueColors)}${inheritRank ? "" : `:${card.clueRanks.join("")}`}`;
-          const fields = `${copies}${card.inverted ? "!" : ""}${clues}`;
+          const defaultGivesClue = card.rank === MAX_RANK;
+          const clue =
+            (card.givesClue ?? defaultGivesClue) === defaultGivesClue
+              ? ""
+              : "+";
+          const fields = `${copies}${card.inverted ? "!" : ""}${clue}${clues}`;
           return fields === "" ? undefined : `${card.rank}${fields}`;
         })
         .filter((card) => card !== undefined)
@@ -276,7 +284,7 @@ export function getExpertNameRecipe(name: string): string | undefined {
         const changed = new Set<number>();
         for (const override of overrides === "" ? [] : overrides.split(",")) {
           const match =
-            /^(?<rank>[1-5])(?:x(?<copies>0|[1-9]\d*))?(?<inverted>!)?(?::(?<colors>-|[A-Za-z]*)(?::(?<ranks>[1-5]*))?)?$/u.exec(
+            /^(?<rank>[1-5])(?:x(?<copies>0|[1-9]\d*))?(?<inverted>!)?(?<clue>\+)?(?::(?<colors>-|[A-Za-z]*)(?::(?<ranks>[1-5]*))?)?$/u.exec(
               override,
             )?.groups;
           if (match === undefined) {
@@ -286,6 +294,7 @@ export function getExpertNameRecipe(name: string): string | undefined {
             rank,
             copies,
             inverted,
+            clue,
             colors: clueColors,
             ranks: clueRanks,
           } = match;
@@ -298,6 +307,9 @@ export function getExpertNameRecipe(name: string): string | undefined {
             card.copies = Number(copies);
           }
           card.inverted = inverted !== undefined;
+          if (clue !== undefined) {
+            Object.assign(card, { givesClue: card.rank !== MAX_RANK });
+          }
           if (clueColors !== undefined && clueColors !== "-") {
             card.clueColors = readColors(clueColors);
           }

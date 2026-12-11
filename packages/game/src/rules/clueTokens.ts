@@ -1,6 +1,6 @@
 // Functions related to clues: gaining clues, giving clues, applying clues.
 
-import { MAX_CLUES } from "../generated/protocol.ts";
+import { MAX_CLUES, MAX_RANK } from "../generated/protocol.ts";
 import type { Variant } from "../interfaces/Variant.ts";
 import type {
   ActionDiscard,
@@ -8,7 +8,7 @@ import type {
   ActionPlay,
 } from "../types/gameActions.ts";
 
-/** Gain a clue by discarding or finishing a stack. */
+/** Gain a clue by discarding or playing a card. */
 export function getNewClueTokensAfterAction(
   action: ActionPlay | ActionDiscard | ActionMisplay,
   clueTokens: number,
@@ -37,8 +37,18 @@ function shouldActionGenerateClueToken(
 
   switch (action.type) {
     case "play": {
-      // Finishing a play stack grants an extra clue (but not in certain variants).
-      return playStackComplete && !variant.throwItInAHole;
+      const { identity } = action;
+      if (identity === undefined) {
+        return false;
+      }
+      const card = variant.expert?.suits[identity.suitIndex]?.cards.find(
+        (entry) => entry.rank === identity.rank,
+      );
+      const givesClue =
+        card === undefined
+          ? playStackComplete
+          : (card.givesClue ?? card.rank === MAX_RANK);
+      return givesClue && !variant.throwItInAHole;
     }
 
     case "discard": {
@@ -119,4 +129,17 @@ export function getSuitCompleteClueTokenValue(variant: Variant): number {
   }
 
   return variant.clueStarved ? 0.5 : 1;
+}
+
+/** The play positions that recover hints, excluding cards with no copies. */
+export function getExpertCluePlayPositions(
+  variant: Variant,
+): ReadonlyArray<readonly number[]> | undefined {
+  return variant.expert?.suits.map((suit) =>
+    suit.cards
+      .filter((card) => card.copies > 0)
+      .flatMap((card, index) =>
+        (card.givesClue ?? card.rank === MAX_RANK) ? index + 1 : [],
+      ),
+  );
 }

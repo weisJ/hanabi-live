@@ -897,3 +897,71 @@ fn a_blind_clue_must_match_a_card_unless_the_variant_has_empty_clues() {
         assert!(gives(with_empty_clues, RecordedActionType::RankClue, 5));
     }
 }
+
+#[test]
+fn expert_plays_recover_hints_by_card_instead_of_stack_completion() -> Result<()> {
+    for (rank, override_clue, expected) in [
+        (1, Some(true), 1),
+        (5, Some(false), 0),
+        (5, None, 1),
+        (4, None, 0),
+    ] {
+        let mut recipe: hanabi_protocol::Recipe = "r-y-g-b-p".parse()?;
+        let cards = [5, 1, 2, 3, 4].map(|value| {
+            json!({
+                "rank": value,
+                "copies": if value == 1 { 3 } else if value == 5 { 1 } else { 2 },
+                "inverted": false,
+                "clueColors": ["Red"],
+                "clueRanks": [value],
+            })
+        });
+        let mut rules: hanabi_protocol::ExpertRules = serde_json::from_value(json!({
+            "clueColors": ["Red"], "clueRanks": [1, 2, 3, 4, 5],
+            "suits": (0..5).map(|_| json!({"cards": cards})).collect::<Vec<_>>(),
+        }))?;
+        for suit in &mut rules.suits {
+            suit.cards
+                .iter_mut()
+                .find(|card| i32::from(card.rank) == rank)
+                .unwrap()
+                .gives_clue = override_clue;
+        }
+        recipe.expert = Some(rules);
+        let variant = test_variants::variant(&recipe.to_string());
+        let mut input = setup(Options {
+            variant_id: variant.id,
+            ..Options::default()
+        });
+        let mut deck = create_deck(variant);
+        deck.sort_by_key(|card| (card.rank != rank, card.suit_index));
+        input.deck = Some(deck);
+        let mut state = create_game(input)?;
+        state.clue_tokens = 0;
+        let order = state.players[0]
+            .hand
+            .iter()
+            .copied()
+            .find(|&order| state.deck[order].rank == rank)
+            .unwrap();
+        let suit = state.deck[order].suit_index;
+        state.stacks[suit] = match rank {
+            1 => Some(5),
+            4 => Some(3),
+            _ => None,
+        };
+        let result = applied(
+            &state,
+            0,
+            action(RecordedActionType::Play, int(order), 0),
+            None,
+        )?
+        .state;
+        assert!(result.deck[order].played);
+        assert_eq!(
+            result.clue_tokens, expected,
+            "rank {rank}, override {override_clue:?}"
+        );
+    }
+    Ok(())
+}

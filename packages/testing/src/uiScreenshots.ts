@@ -809,6 +809,10 @@ async function prepareExpertBuilder(page: Page) {
       exact: true,
     })
     .click();
+  await editor
+    .locator('[data-expert-rank="1"]')
+    .getByText("Gives a hint", { exact: true })
+    .click();
   for (const color of ["Purple", "Red"]) {
     await editor
       .getByRole("button", {
@@ -823,6 +827,26 @@ async function prepareExpertBuilder(page: Page) {
       exact: true,
     })
     .click();
+  for (const rank of [1, 2, 3, 4]) {
+    for (let copy = 0; copy < 2; copy++) {
+      await editor
+        .getByRole("button", {
+          name: `Remove a copy of rank ${rank}`,
+          exact: true,
+        })
+        .click();
+    }
+  }
+  if (
+    !(await editor
+      .getByRole("button", {
+        name: "Remove a copy of rank 1",
+        exact: true,
+      })
+      .isDisabled())
+  ) {
+    throw new Error("The last card type must keep at least one copy.");
+  }
   await editor
     .getByRole("button", {
       name: "Move rank 3 earlier",

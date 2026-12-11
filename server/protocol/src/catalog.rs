@@ -197,6 +197,9 @@ pub struct ExpertCard {
     #[schemars(with = "u32", range(min = 0, max = MAX_DECK_SIZE))]
     pub copies: usize,
     pub inverted: bool,
+    /// Overrides hint recovery on play. Without an override, only rank 5 gives a hint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gives_clue: Option<bool>,
     pub clue_colors: Vec<String>,
     pub clue_ranks: Vec<ClueRank>,
 }

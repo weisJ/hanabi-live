@@ -290,6 +290,7 @@ fn normal_expert_suits(base: &Recipe) -> Result<Vec<ExpertSuit>> {
                             rank: rank.try_into()?,
                             copies: num_copies_of_card(&variant, suit, rank),
                             inverted: variant.is_inverted(index, rank),
+                            gives_clue: None,
                             clue_colors,
                             clue_ranks: variant
                                 .clue_ranks
@@ -372,7 +373,14 @@ fn expert_suit_settings(actual: &ExpertSuit, normal: &ExpertSuit) -> Result<Stri
             };
             let same_colors = colors == default_colors;
             let same_rank = card.clue_ranks.len() == 1 && i32::from(card.clue_ranks[0]) == rank;
-            if card.copies == default_copies && !card.inverted && same_colors && same_rank {
+            let gives_clue = card.gives_clue.unwrap_or(rank == MAX_RANK);
+            let changed_clue = gives_clue != (rank == MAX_RANK);
+            if card.copies == default_copies
+                && !card.inverted
+                && !changed_clue
+                && same_colors
+                && same_rank
+            {
                 continue;
             }
             let copies = if card.copies == default_copies {
@@ -397,9 +405,10 @@ fn expert_suit_settings(actual: &ExpertSuit, normal: &ExpertSuit) -> Result<Stri
                 format!(":{}{ranks}", if same_colors { "-" } else { &colors })
             };
             overrides.push(format!(
-                "{}{copies}{}{clues}",
+                "{}{copies}{}{}{clues}",
                 card.rank,
-                if card.inverted { "!" } else { "" }
+                if card.inverted { "!" } else { "" },
+                if changed_clue { "+" } else { "" }
             ));
         }
         let mut fields = vec![shared, order.clone(), overrides.join(",")];
@@ -554,6 +563,26 @@ mod tests {
                 .collect(),
             suits,
         }
+    }
+
+    #[test]
+    fn names_expert_hint_overrides() {
+        let mut recipe: Recipe = "r-y-g-b-p".parse().unwrap();
+        let mut rules = expert_rules(&recipe);
+        rules.suits[0].cards[0].gives_clue = Some(true);
+        rules.suits[0].cards[4].gives_clue = Some(false);
+        recipe.expert = Some(rules);
+        assert_eq!(
+            recipe_name(&recipe.to_string()).unwrap(),
+            "Expert r[||1+,5+]-y-g-b-p"
+        );
+        let changed = build_variant(&recipe.to_string(), 0, "Hints").unwrap();
+        recipe.expert.as_mut().unwrap().suits[0].cards[0].gives_clue = None;
+        let normal = build_variant(&recipe.to_string(), 0, "Normal").unwrap();
+        assert_ne!(
+            crate::equivalence::game_key(&changed),
+            crate::equivalence::game_key(&normal)
+        );
     }
 
     #[test]

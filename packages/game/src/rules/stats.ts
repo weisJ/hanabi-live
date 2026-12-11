@@ -27,6 +27,7 @@ import {
 import { isCardClued, isCardInPlayerHand } from "./cardState.ts";
 import {
   getDiscardClueTokenValue,
+  getExpertCluePlayPositions,
   getSuitCompleteClueTokenValue,
 } from "./clueTokens.ts";
 import type { CardCounts } from "./deck.ts";
@@ -266,6 +267,7 @@ export function getCluesStillUsableNotRounded(
   suitCompleteClueTokenValue: number,
   currentClues: number,
   stackSizes?: readonly number[],
+  cluePlayPositions?: ReadonlyArray<readonly number[]>,
 ): number | undefined {
   if (scorePerStack.length !== maxScorePerStack.length) {
     throw new Error(
@@ -306,6 +308,36 @@ export function getCluesStillUsableNotRounded(
     const minPlaysBeforeFinalRound =
       getMaxPlays(missingScore, deckSize, endGameLength)
       - playsDuringFinalRound;
+    if (cluePlayPositions !== undefined) {
+      // Choose a prefix of each stack to recover the most hints within the available plays.
+      let best = newArray(minPlaysBeforeFinalRound + 1, 0);
+      for (const [suitIndex, positions] of cluePlayPositions.entries()) {
+        const stackScore = scorePerStack[suitIndex] ?? 0;
+        const stackMax = maxScorePerStack[suitIndex] ?? 0;
+        const pending = positions.filter(
+          (position) => position > stackScore && position <= stackMax,
+        );
+        const previous = best;
+        best = previous.map((value, budget) => {
+          let result = value;
+          for (const [index, position] of pending.entries()) {
+            const cost = position - stackScore;
+            if (cost <= budget) {
+              result = Math.max(
+                result,
+                (previous[budget - cost] ?? 0) + index + 1,
+              );
+            }
+          }
+          return result;
+        });
+      }
+      return (
+        cluesFromDiscards
+        + (best.at(-1) ?? 0) * suitCompleteClueTokenValue
+        + currentClues
+      );
+    }
     const missingCardsPerCompletableSuit: number[] = [];
 
     for (const [suitIndex, stackScore] of scorePerStack.entries()) {
@@ -348,6 +380,7 @@ export function getCluesStillUsable(
   suitCompleteClueTokenValue: number,
   currentClues: number,
   stackSizes?: readonly number[],
+  cluePlayPositions?: ReadonlyArray<readonly number[]>,
 ): number | undefined {
   const result = getCluesStillUsableNotRounded(
     score,
@@ -360,6 +393,7 @@ export function getCluesStillUsable(
     suitCompleteClueTokenValue,
     currentClues,
     stackSizes,
+    cluePlayPositions,
   );
 
   // Since we can't use up a fractional clue, we round it down for most purposes. This only matters
@@ -400,6 +434,7 @@ export function getStartingCluesUsable(
     suitCompleteClueTokenValue,
     MAX_CLUES,
     maxScorePerStack,
+    getExpertCluePlayPositions(variant),
   );
   assertDefined(
     startingClues,

@@ -15,6 +15,8 @@ import type { Variant } from "../interfaces/Variant.ts";
 import { isCardClued } from "../rules/cardState.ts";
 import {
   getDiscardClueTokenValue,
+  getExpertCluePlayPositions,
+  getNewClueTokensAfterAction,
   getSuitCompleteClueTokenValue,
   getUnadjustedClueTokens,
 } from "../rules/clueTokens.ts";
@@ -102,13 +104,17 @@ function statsReducerFunction(
 
         if (
           playStack !== undefined
-          && playStack.length
-            === getStackSize(variant, action.identity.suitIndex)
+          && getNewClueTokensAfterAction(
+            action,
+            0,
+            variant,
+            playStack.length
+              === getStackSize(variant, action.identity.suitIndex),
+          ) > 0
           && previousGameState.clueTokens === gameState.clueTokens
           && !variant.throwItInAHole // We do not get an extra clue in some variants.
         ) {
-          // If we finished a stack while at max clues, then the extra clue is "wasted", similar to
-          // what happens when the team gets a strike.
+          // A hint recovered at the maximum is wasted, as when the team gets a strike.
           statsState.potentialCluesLost += getDiscardClueTokenValue(variant);
         }
       }
@@ -259,6 +265,7 @@ function setScoreStats(
     suitCompleteClueTokenValue,
     unadjustedClueTokens,
     variant.suits.map((_suit, index) => getStackSize(variant, index)),
+    getExpertCluePlayPositions(variant),
   );
   statsState.cluesStillUsableNotRounded = getCluesStillUsableNotRounded(
     score,
@@ -271,6 +278,7 @@ function setScoreStats(
     suitCompleteClueTokenValue,
     unadjustedClueTokens,
     variant.suits.map((_suit, index) => getStackSize(variant, index)),
+    getExpertCluePlayPositions(variant),
   );
 
   // Check if the final round has effectively started because it is guaranteed to start in a fixed
