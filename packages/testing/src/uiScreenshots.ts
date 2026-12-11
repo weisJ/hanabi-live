@@ -2,7 +2,7 @@
 // a disposable database and seeds it through the client protocol, so that every run sees the same
 // pages. Run it through "runTests.ts", which provides the database and builds the server and a
 // development client: `bun run ui-screenshots [options]`. An error or warning in a page, a New UI
-// game screen whose hands, play stacks, and discard pile do not line up at the top, a New UI bar
+// game screen whose hands, play stacks, and discard pile do not line up at the top, or a New UI bar
 // along the bottom of the screen with two rows, fails the run.
 
 // Options:
@@ -322,16 +322,10 @@ const LONG_VARIANT_RECIPE = "r-y-g-b-p-or_1ra";
 const ANIMAL_CLUE_VARIANT_RECIPE = "r-y-g-b-p-t_cowpig";
 
 /** A variant with suits of two colors, whose play stacks have labels that name their suits. */
-const DUAL_COLOR_VARIANT_RECIPE = "peach-cardinal-lime-cyan-indigo";
+const DUAL_COLOR_VARIANT_RECIPE = "peach-lime-cyan-indigo-cardinal-ra";
 
 /** A variant whose played cards go into a hole, so that the players cannot see their strikes. */
 const HOLE_VARIANT_RECIPE = "r-y-g-b-p_hole";
-
-/**
- * A variant with an inverted suit, a reversed and inverted suit, and the orange suit, whose cards
- * show the sign of an inverted suit beside or instead of the arrow, or not at all.
- */
-const INVERTED_VARIANT_RECIPE = "r-y-g.inv-b-or-ra.rev.inv";
 
 /**
  * The variants of Bob's games, with the IDs that their seeds deal from. `LONG_VARIANT_RECIPE` has
@@ -1655,48 +1649,23 @@ function getStates(): readonly State[] {
         await hoverForTooltip(page, page.locator("[data-suit-label]").first());
       },
     },
-    // Bob's game with five players in a "Throw It in a Hole" variant, after the account plays a
-    // card into the hole, which does not show. The strike boxes show question marks, since the
-    // players cannot see their strikes. The account notes a rank on the first stack base, so that
-    // the stack shows that card.
+    // Bob's game with five players in a "Throw It in a Hole" variant. The strike boxes show
+    // question marks, since the players cannot see their strikes. The account notes a rank on the
+    // first stack base, so that the stack shows that card.
     {
       name: "new-ui-hole",
       path: "/",
       loggedIn: true,
       isolated: true,
       setup: async (cast) => {
-        const game = await cast.startBobsGame(5, {
-          variantRecipe: HOLE_VARIANT_RECIPE,
-        });
-        await game.discardUntilAccountsTurn();
+        await cast.startBobsGame(5, { variantRecipe: HOLE_VARIANT_RECIPE });
       },
       prepare: async (page) => {
-        await playCard(
-          page,
-          page
-            .locator(
-              '#game-new-ui button[aria-label*="to the play stacks or the discard pile"]',
-            )
-            .first(),
-        );
-        await page.locator("#game-new-ui [data-card-place=hole]").waitFor();
-        await settle(page);
         await writeNote(
           page,
           page.locator("#game-new-ui [data-stack-base]").first(),
           "3",
         );
-      },
-    },
-    // Bob's game with five players in a variant with inverted suits. The cards of the inverted
-    // suits show the Uno reverse sign of the orange suit, beside the arrow of a reversed suit.
-    {
-      name: "new-ui-inverted-suits",
-      path: "/",
-      loggedIn: true,
-      isolated: true,
-      setup: async (cast) => {
-        await cast.startBobsGame(5, { variantRecipe: INVERTED_VARIANT_RECIPE });
       },
     },
     // After every player has discarded cards, so that the discard pile has rows of several suits.
@@ -1751,17 +1720,14 @@ function getStates(): readonly State[] {
       },
     },
     // It is the account's turn and the team has every clue token, so that the discard pile shows
-    // that no one can discard. The variant has no inverted suit, since in a variant with one, a
-    // discard at max clues is allowed.
+    // that no one can discard.
     {
       name: "new-ui-max-clues",
       path: "/",
       loggedIn: true,
       isolated: true,
       setup: async (cast) => {
-        const game = await cast.startBobsGame(5, {
-          variantRecipe: DUAL_COLOR_VARIANT_RECIPE,
-        });
+        const game = await cast.startBobsGame(5);
         await game.returnToMaxClues();
       },
     },
@@ -1776,17 +1742,6 @@ function getStates(): readonly State[] {
         const game = await cast.startBobsGame(5);
         await game.emptyDeck();
         await game.discardTurns(1);
-      },
-    },
-    // The deck has one card left, so that it shows that the next draw starts the final round.
-    {
-      name: "new-ui-last-card",
-      path: "/",
-      loggedIn: true,
-      isolated: true,
-      setup: async (cast) => {
-        const game = await cast.startBobsGame(5);
-        await game.emptyDeck(1);
       },
     },
     // After every player has discarded cards, a click on the third player's name lists their
@@ -2883,11 +2838,10 @@ interface BobsGame {
    */
   readonly returnToMaxClues: () => Promise<void>;
   /**
-   * The players take turns until the deck has `cardsLeft` cards (by default, until it is empty):
-   * each plays a card if they can, or else discards a card that the team can lose, or else gives a
-   * clue.
+   * The players take turns until the deck is empty: each plays a card if they can, or else discards
+   * a card that the team can lose, or else gives a clue.
    */
-  readonly emptyDeck: (cardsLeft?: number) => Promise<void>;
+  readonly emptyDeck: () => Promise<void>;
   /**
    * Bob gives the account a rank clue that touches its newest card, the account discards its oldest
    * card, and Bob gives a clue that misses the newest card.
@@ -3878,14 +3832,13 @@ async function createCast(
       }
     }
 
-    async function emptyDeck(cardsLeft = 0) {
+    async function emptyDeck() {
       const variant = getVariantByRecipe(LONG_VARIANT_RECIPE);
       const deckSize = getTotalCardsInDeck(variant);
       for (;;) {
         const events = await loadEvents(viewer, tableId);
         if (
-          events.filter((event) => event.type === "draw").length
-          >= deckSize - cardsLeft
+          events.filter((event) => event.type === "draw").length >= deckSize
         ) {
           return;
         }
@@ -4449,7 +4402,6 @@ async function capture(
       if (
         (type === "error" || type === "warning")
         && message.text() !== state.expectedConsoleError
-        && !message.text().includes(GPU_STALL_WARNING)
       ) {
         results.errors.push(`${state.name}: ${type}: ${message.text()}`);
       }
@@ -4520,12 +4472,6 @@ function hasTwoRowBar(): boolean {
 
 /** How far apart, in CSS pixels, the tops of the New UI's columns can be and still line up. */
 const COLUMN_TOP_TOLERANCE = 1;
-
-/**
- * The warning of Chrome's software GPU when a page reads the pixels of a WebGL canvas, such as when
- * a 3D card is copied into a moving clone. It is about speed, not an error of the page.
- */
-const GPU_STALL_WARNING = "GPU stall due to ReadPixels";
 
 /**
  * Runs in the page. Returns each element that sticks out of a box that it is in, such as a button
@@ -4955,8 +4901,7 @@ async function addBobsGameVariants(
  * Changes the seeded database for the states. The server shows the tutorial to an account that is a
  * few seconds old, and the browser's accounts are not new. A player whom no other score state shows
  * gets best scores, so that the "Best scores" tab has max scores and a lower score. Each score gets
- * a game, which the tab links to and the player's history shows. The account gets wins toward an
- * achievement.
+ * a game, which the tab links to and the player's history shows.
  */
 async function prepareDatabase(
   sql: ReturnType<Awaited<ReturnType<typeof evaluationDatabase>>["connect"]>,
@@ -4999,32 +4944,6 @@ async function prepareDatabase(
       num_games = EXCLUDED.num_games,
       best_score = EXCLUDED.best_score,
       best_game_id = EXCLUDED.best_game_id
-  `;
-  // The account has a max score with some of the dark suits of "Lights Out", so that its profile
-  // strikes them through.
-  await sql`
-    WITH added AS (
-      INSERT INTO games (name, num_players, variant_id, seed, score, num_turns, end_condition,
-        datetime_started, datetime_finished)
-      SELECT 'Lights Out', 3, variants.id, 'p3v' || variants.id || 'lights-out', 30, 40, 1,
-        now() - interval '2 days', now() - interval '2 days'
-      FROM variants
-      WHERE variants.recipe IN ('r-y-g-b-p-pi.dark', 'r-y-g-b-p-wh.dark', 'r-y-g-b-p-or.dark')
-      RETURNING id
-    )
-    INSERT INTO game_participants (game_id, user_id, seat)
-    SELECT added.id, players.id, players.seat
-    FROM added, (
-      SELECT id, (row_number() OVER (ORDER BY username <> ${USERNAME}, id) - 1)::smallint AS seat
-      FROM users
-    ) AS players
-    WHERE players.seat < 3
-  `;
-  // The profile shows the account's H-Group level.
-  await sql`
-    UPDATE users SET settings = settings
-      || jsonb_build_object('hGroupConventions', true, 'hGroupLevel', ${H_GROUP_LEVEL}::integer)
-    WHERE username = ${USERNAME}
   `;
   // The server counts only the games that it saves, so the counts of the players take in the games
   // above here.

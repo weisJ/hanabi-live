@@ -175,7 +175,7 @@ const ACHIEVEMENT_CARDS = {
     allSuits: true,
   },
   dualColor5Suits10Wins: {
-    variantRecipe: "peach-cardinal-lime-cyan-indigo", // Dual-Color
+    variantRecipe: "peach-lime-cyan-indigo-cardinal", // Dual-Color
     allSuits: true,
   },
   dualColor6Suits10Wins: {

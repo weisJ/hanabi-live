@@ -373,6 +373,8 @@ pub(crate) fn recipe_order(recipe: &str) -> Result<RecipeOrder> {
             }
         }
     }
+    // Compare the catalog positions, not the presentation order of a named deck.
+    suits.sort_unstable();
     let twins = normal.iter().filter(|name| shared.contains(name)).count();
     let mut colors: Vec<usize> = colors
         .into_iter()
@@ -803,6 +805,10 @@ mod tests {
             (
                 "tangerine-violet-maroon-jade-tan-cobalt",
                 "peach-gold-magenta-lime-jade-cyan",
+            ),
+            (
+                "peach-cardinal-lime-cyan-indigo",
+                "peach-lime-cyan-indigo-cardinal",
             ),
             // A color of several suits makes them all ambiguous.
             ("r-tomato-wh", "tomato-mahogany-wh"),

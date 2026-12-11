@@ -256,10 +256,10 @@ The pips that are assigned to each suit are documented on the
 - Each suit is touched by 2 separate colors.
 - In the 5-suit version, there are 5 different colors:
   - Peach (red / yellow)
-  - Cardinal (red / purple)
   - Lime (yellow / green)
   - Cyan (green / blue)
   - Indigo (blue / purple)
+  - Cardinal (red / purple)
 - In the 6-suit version, there are 4 different colors:
   - Peach (red / yellow)
   - Gold (red / green)
