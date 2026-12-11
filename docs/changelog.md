@@ -34,6 +34,7 @@ of the repository.
 - Expert mode now uses the normal suit deck and supports dragging rank cards.
 - Expert variants have compact, reversible names that can be copied into the
   builder, and their card settings determine which clues can be given.
+- Expert cards show custom color clue matches as corner segments.
 
 ## December 8th, 2026
 

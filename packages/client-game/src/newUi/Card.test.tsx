@@ -3,7 +3,14 @@
 import { store } from "@hanabi-live/client-core/store.ts";
 import { CLOSE_DURATION_IN_MILLISECONDS } from "@hanabi-live/client-core/Tooltip.ts";
 import type { Rank, SuitIndex } from "@hanabi-live/game";
-import { getDefaultVariant, getVariantByRecipe } from "@hanabi-live/game";
+import {
+  DEFAULT_CARD_RANKS,
+  doesCardMatchClueColor,
+  expertRulesSchema,
+  getDefaultVariant,
+  getRecipeDeck,
+  getVariantByRecipe,
+} from "@hanabi-live/game";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -287,4 +294,219 @@ test("colorblind mode keeps the rank in place when the suit becomes unknown", ()
 
   expect(knownSuitTransform).toBeDefined();
   expect(getRankTransform()).toBe(knownSuitTransform);
+});
+
+function expertColorVariant(colors: readonly string[], recipe = "r-y-g-b-p") {
+  const base = getRecipeDeck(recipe);
+  return {
+    ...base,
+    expert: expertRulesSchema.parse({
+      clueColors: [],
+      clueRanks: [],
+      suits: base.suits.map((suit) => ({
+        cards: DEFAULT_CARD_RANKS.map((rank) => ({
+          rank,
+          copies: 1,
+          inverted: false,
+          clueColors:
+            rank === 3 ? colors : suit.clueColors.map((color) => color.name),
+          clueRanks: [rank],
+        })),
+      })),
+    }),
+  };
+}
+
+test.each([
+  ["one changed color", ["Blue"]],
+  ["four colors", ["Red", "Yellow", "Green", "Blue"]],
+  [
+    "all ten colors",
+    [
+      "Red",
+      "Yellow",
+      "Green",
+      "Blue",
+      "Purple",
+      "Teal",
+      "Black",
+      "Pink",
+      "Brown",
+      "Orange",
+    ],
+  ],
+] as const)(
+  "shows corner segments for %s on the configured rank",
+  (_label, colors) => {
+    const variant = expertColorVariant(colors);
+    const { container, rerender } = render(
+      <CardFace
+        colorblindMode={false}
+        rank={3}
+        suitIndex={0}
+        variant={variant}
+        width={100}
+      />,
+      { wrapper: StoreProvider },
+    );
+    expect(
+      container.querySelectorAll(":scope [data-color-triangles] polygon"),
+    ).toHaveLength(colors.length * 2);
+    rerender(
+      <CardFace
+        colorblindMode={false}
+        rank={4}
+        suitIndex={0}
+        variant={variant}
+        width={100}
+      />,
+    );
+    expect(container.querySelector("[data-color-triangles]")).toBeNull();
+  },
+);
+
+test.each(["r", "cardinal", "wh"])(
+  "shows white corners when no color clues touch a rank in %s",
+  (recipe) => {
+    const variant = expertColorVariant([], recipe);
+    const { container } = render(
+      <CardFace
+        colorblindMode={false}
+        rank={3}
+        suitIndex={0}
+        variant={variant}
+        width={100}
+      />,
+      { wrapper: StoreProvider },
+    );
+    const polygons = container.querySelectorAll<SVGPolygonElement>(
+      ":scope [data-color-triangles] polygon",
+    );
+    expect(polygons).toHaveLength(2);
+    expect(polygons[0]?.style.fill).toBe("rgb(255, 255, 255)");
+  },
+);
+
+test("uses the colorblind fill for a changed single clue color", () => {
+  const variant = expertColorVariant(["Blue"]);
+  const { container } = render(
+    <CardFace
+      colorblindMode
+      rank={3}
+      suitIndex={0}
+      variant={variant}
+      width={100}
+    />,
+    { wrapper: StoreProvider },
+  );
+  const polygons = container.querySelectorAll<SVGPolygonElement>(
+    ":scope [data-color-triangles] polygon",
+  );
+  expect(polygons).toHaveLength(2);
+  expect(polygons[0]?.style.fill).toBe("rgb(0, 85, 255)");
+});
+
+test("keeps custom clue colors off a hidden card", () => {
+  const variant = expertColorVariant(["Blue"], "cardinal");
+  const { container } = render(
+    <CardFace
+      colorblindMode={false}
+      hidden
+      rank={3}
+      suitIndex={0}
+      variant={variant}
+      width={100}
+    />,
+    { wrapper: StoreProvider },
+  );
+  expect(container.querySelector("[data-color-triangles]")).toBeNull();
+});
+
+test.each(["cardinal", "geas"])("keeps normal %s corner segments", (recipe) => {
+  const variant = getRecipeDeck(recipe);
+  const count = variant.suits[0]?.clueColors.length ?? 0;
+  const { container } = render(
+    <CardFace
+      colorblindMode={false}
+      rank={3}
+      suitIndex={0}
+      variant={variant}
+      width={100}
+    />,
+    { wrapper: StoreProvider },
+  );
+  expect(
+    container.querySelectorAll(":scope [data-color-triangles] polygon"),
+  ).toHaveLength(count * 2);
+});
+
+test("keeps custom corner colors in the same order after clue pills are reordered", () => {
+  const { container, rerender } = render(
+    <CardFace
+      colorblindMode={false}
+      rank={3}
+      suitIndex={0}
+      variant={expertColorVariant(["Red", "Blue"])}
+      width={100}
+    />,
+    { wrapper: StoreProvider },
+  );
+  const before = Array.from(
+    container.querySelectorAll<SVGPolygonElement>(
+      ":scope [data-color-triangles] polygon",
+    ),
+    (polygon) => polygon.style.fill,
+  );
+  rerender(
+    <CardFace
+      colorblindMode={false}
+      rank={3}
+      suitIndex={0}
+      variant={expertColorVariant(["Blue", "Red"])}
+      width={100}
+    />,
+  );
+  const after = Array.from(
+    container.querySelectorAll<SVGPolygonElement>(
+      ":scope [data-color-triangles] polygon",
+    ),
+    (polygon) => polygon.style.fill,
+  );
+  expect(after).toEqual(before);
+});
+
+test("keeps normal Prism matching when the expert clue palette has another order", () => {
+  const base = getRecipeDeck("r-y-g-b-p-pr");
+  const variant = {
+    ...base,
+    clueColors: base.clueColors
+      .map((_color, index) => base.clueColors.at(-index - 1))
+      .filter((color) => color !== undefined),
+    expert: expertRulesSchema.parse({
+      clueColors: [],
+      clueRanks: [],
+      suits: base.suits.map((suit) => ({
+        cards: DEFAULT_CARD_RANKS.map((rank) => ({
+          rank,
+          copies: 1,
+          inverted: false,
+          clueColors: base.clueColors
+            .filter((color) => doesCardMatchClueColor(base, color, suit, rank))
+            .map((color) => color.name),
+          clueRanks: [rank],
+        })),
+      })),
+    }),
+  };
+  const { container } = render(
+    <CardFace
+      colorblindMode={false}
+      rank={1}
+      suitIndex={5}
+      variant={variant}
+      width={100}
+    />,
+    { wrapper: StoreProvider },
+  );
+  expect(container.querySelector("[data-color-triangles]")).toBeNull();
 });
