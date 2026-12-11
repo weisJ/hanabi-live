@@ -95,27 +95,7 @@ export function useElementSize(element: HTMLElement | null): {
   return size;
 }
 
-/** The size of the window, which changes as it is resized. */
-export function useWindowSize(): { width: number; height: number } {
-  const [size, setSize] = useState(() => ({
-    width: globalThis.innerWidth,
-    height: globalThis.innerHeight,
-  }));
-  useEffect(() => {
-    function onResize() {
-      setSize({
-        width: globalThis.innerWidth,
-        height: globalThis.innerHeight,
-      });
-    }
-    globalThis.addEventListener("resize", onResize);
-    return () => {
-      globalThis.removeEventListener("resize", onResize);
-    };
-  }, []);
-
-  return size;
-}
+export { useWindowSize } from "@hanabi-live/client-core/useWindowSize.ts";
 
 /**
  * Window widths at or below which the game screen makes room: first the chat covers the table when

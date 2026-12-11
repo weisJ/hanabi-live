@@ -300,9 +300,10 @@ remaining.)
   scores. A reordered deck has its recipe in brackets after its name, such as
   `No Variant [y-r-g-b-p]`.
 - Expert mode lets you edit each card's copy count, play order, inversion, and
-  color and number clues. Cards with zero copies are skipped. Suit appearance
-  changes only the name and art. Each suit must have a distinct appearance.
-  Switching back warns you when normal mode cannot keep the expert rules.
+  color and number clues. Drag suits or rank cards to reorder them. Cards with
+  zero copies are skipped. Suit appearance changes only the name and art. Each
+  suit must have a distinct appearance. Switching back warns you when normal
+  mode cannot keep the expert rules.
 - Expert variant names contain a compact, unique settings code, such as
   `Expert r-y[|14325]-g-b-p-ra`. Copy and paste a name in the builder to restore
   the complete variant. Available clues come from cards with at least one copy.

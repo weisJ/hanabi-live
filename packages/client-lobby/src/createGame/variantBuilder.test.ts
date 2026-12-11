@@ -27,7 +27,9 @@ import {
   getUselessInvertReason,
   getUselessReverseReason,
   isExpertAppearanceUsed,
+  moveExpertRankTo,
   moveExpertSuit,
+  moveExpertSuitTo,
   moveSuit,
   moveSuitTo,
   setExpertAppearance,
@@ -355,5 +357,42 @@ describe("expert builder", () => {
     const added = addExpertSuit(changed, "ra");
     expect(added.expert?.suits.slice(0, -1)).toEqual(changed.expert?.suits);
     expect(added.expert?.suits.at(-1)?.cards[0]?.clueColors).toHaveLength(5);
+  });
+});
+
+describe("expert drag destinations", () => {
+  test("moves a suit across several slots with its complete rules", () => {
+    const choice = setExpertCard(enterExpertMode(FIVE_SUITS), 0, 1, {
+      copies: 0,
+      inverted: true,
+      clueColors: [],
+      clueRanks: [5],
+    });
+    const moved = moveExpertSuitTo(choice, 0, 3);
+    expect(moved.suits.map((suit) => suit.id)).toEqual([
+      "y",
+      "g",
+      "b",
+      "r",
+      "p",
+    ]);
+    expect(moved.expert?.suits[3]).toEqual(choice.expert?.suits[0]);
+    expect(getChoice(getRecipe(moved)).expert).toEqual(moved.expert);
+  });
+  test("moves a rank across several slots without changing any card rule", () => {
+    const choice = setExpertCard(enterExpertMode(FIVE_SUITS), 0, 1, {
+      copies: 0,
+      inverted: true,
+      clueColors: [],
+      clueRanks: [5],
+    });
+    const moved = moveExpertRankTo(choice, 0, 0, 3);
+    expect(moved.expert?.suits[0]?.cards.map((card) => card.rank)).toEqual([
+      2, 3, 4, 1, 5,
+    ]);
+    expect(moved.expert?.suits[0]?.cards[3]).toEqual(
+      choice.expert?.suits[0]?.cards[0],
+    );
+    expect(moved.expert?.suits.slice(1)).toEqual(choice.expert?.suits.slice(1));
   });
 });
