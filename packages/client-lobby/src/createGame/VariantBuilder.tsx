@@ -9,7 +9,10 @@ import {
 import { Pip } from "@hanabi-live/client-core/cardArt/Pip.tsx";
 import { CopyVariantNameButton } from "@hanabi-live/client-core/CopyVariantNameButton.tsx";
 import { globals } from "@hanabi-live/client-core/Globals.ts";
-import { Tooltip } from "@hanabi-live/client-core/Tooltip.ts";
+import {
+  pauseHoverTooltips,
+  Tooltip,
+} from "@hanabi-live/client-core/Tooltip.ts";
 import {
   tooltipRef,
   tooltipRefHtml,
@@ -80,6 +83,7 @@ import {
   INVERTED_DESCRIPTION,
   isDark,
   moveSuit,
+  moveSuitTo,
   REVERSED_DESCRIPTION,
   SCARCE_ICON,
   SCARCE_ONES_DESCRIPTION,
@@ -220,6 +224,9 @@ export function VariantBuilder({
           },
           onRemove: (id) => {
             choose(toggleSuit(choice, id));
+          },
+          onDrop: (id, destination) => {
+            choose(moveSuitTo(choice, id, destination));
           },
           onMove: (id, direction) => {
             choose(moveSuit(choice, id, direction));
@@ -643,13 +650,14 @@ function SuitFace({
   );
 }
 
-/** What a deck card's menu can change about its suit. */
+/** The changes that a player can make to the suits in the deck. */
 interface DeckActions {
   readonly onToggleDark: (id: string) => void;
   readonly onToggleInverted: (id: string) => void;
   readonly onToggleReversed: (id: string) => void;
   readonly onRemove: (id: string) => void;
   readonly onMove: (id: string, direction: -1 | 1) => void;
+  readonly onDrop: (id: string, destination: number) => void;
   /** Why a suit cannot become dark or light, if it cannot. */
   readonly getDarkBlockReason: (id: string) => string | undefined;
   /** Why a suit cannot leave the deck, if it cannot. */
@@ -704,6 +712,7 @@ function Deck({
   readonly variant: Variant;
 }) {
   const { cardWidth, figureRef } = layout;
+  const [dropTarget, setDropTarget] = useState<number | undefined>();
   // A dark swap changes a suit's ID, and so its card. The new card opens its menu again.
   const [reopenId, setReopenId] = useState<string | undefined>();
   const menuActions: DeckActions = {
@@ -731,9 +740,11 @@ function Deck({
               <DeckCard
                 actions={menuActions}
                 cardWidth={cardWidth}
+                dropTarget={dropTarget === suitIndex}
                 id={id}
                 inverted={inverted.has(id)}
                 key={id}
+                onDropTarget={setDropTarget}
                 onReopened={() => {
                   setReopenId(undefined);
                 }}
@@ -807,7 +818,7 @@ function Deck({
             )}
           </figcaption>
           <p className="tw:m-0 tw:text-[0.9em] tw:text-text-label">
-            Click a card to reorder it or make it dark, reversed, or inverted.
+            Drag cards to reorder them. Click a card for more options.
           </p>
         </div>
         <ResetButton onReset={onReset} />
@@ -1029,6 +1040,9 @@ function NameField({
   );
 }
 
+/** The pointer must move this far, in CSS pixels, before a press becomes a drag. */
+const DECK_DRAG_DISTANCE = 6;
+
 /**
  * A card of the deck. Resting the pointer on it shows its suit's name and what the suit does, as
  * the suit's chip does. A click opens its menu in the site's tooltip, which makes the suit dark,
@@ -1037,6 +1051,8 @@ function NameField({
 function DeckCard({
   actions,
   cardWidth,
+  dropTarget,
+  onDropTarget,
   id,
   inverted,
   onReopened,
@@ -1049,6 +1065,8 @@ function DeckCard({
 }: {
   readonly actions: DeckActions;
   readonly cardWidth: number;
+  readonly dropTarget: boolean;
+  readonly onDropTarget: (index: number | undefined) => void;
   readonly id: string;
   readonly inverted: boolean;
   readonly onReopened: () => void;
@@ -1061,6 +1079,19 @@ function DeckCard({
   readonly variant: Variant;
 }) {
   const cardRef = useRef<HTMLButtonElement>(null);
+  const pointer = useRef<
+    | {
+        id: number;
+        x: number;
+        y: number;
+        dragging: boolean;
+        target: number | undefined;
+      }
+    | undefined
+  >(undefined);
+  const suppressClick = useRef(false);
+  const resumeHover = useRef<(() => void) | undefined>(undefined);
+  const [offset, setOffset] = useState<{ x: number; y: number }>();
   const [menu] = useState(() => document.createElement("div"));
   const menuRef = useRef<Tooltip>(null);
   const name = `${getSuitName(id)}${reversed ? SUIT_REVERSED_SUFFIX : ""}${inverted ? SUIT_INVERTED_SUFFIX : ""}`;
@@ -1073,6 +1104,7 @@ function DeckCard({
     menuRef.current = tooltip;
     return () => {
       tooltip.destroy();
+      resumeHover.current?.();
     };
   }, [menu]);
 
@@ -1086,6 +1118,14 @@ function DeckCard({
     if (returnFocus) {
       cardRef.current?.focus();
     }
+  }
+
+  function endDrag() {
+    pointer.current = undefined;
+    setOffset(undefined);
+    onDropTarget(undefined);
+    resumeHover.current?.();
+    resumeHover.current = undefined;
   }
 
   // Only a new card reopens its menu, after a dark swap.
@@ -1114,15 +1154,91 @@ function DeckCard({
         <button
           aria-haspopup="dialog"
           aria-label={name}
-          className="tw:cursor-pointer tw:border-none tw:bg-transparent tw:p-0 tw:leading-none tw:hover:-translate-y-[2px]"
-          onClick={() => {
+          className={`tw:relative tw:touch-none tw:select-none tw:border-none tw:bg-transparent tw:p-0 tw:leading-none ${offset === undefined ? "tw:cursor-grab tw:hover:-translate-y-[2px]" : "tw:z-10 tw:cursor-grabbing tw:opacity-80"} ${dropTarget ? "tw:rounded-[0.3em] tw:outline-2 tw:outline-offset-2 tw:outline-green" : ""}`}
+          data-deck-index={suitIndex}
+          onClick={(event) => {
+            if (suppressClick.current && event.detail !== 0) {
+              suppressClick.current = false;
+              return;
+            }
             if (menuRef.current?.isOpen === true) {
               closeMenu(false);
             } else {
               openMenu();
             }
           }}
+          onLostPointerCapture={endDrag}
+          onPointerCancel={endDrag}
+          onPointerDown={(event) => {
+            if (!event.isPrimary || event.button !== 0) {
+              return;
+            }
+            suppressClick.current = false;
+            pointer.current = {
+              id: event.pointerId,
+              x: event.clientX,
+              y: event.clientY,
+              dragging: false,
+              target: undefined,
+            };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const press = pointer.current;
+            if (press === undefined || press.id !== event.pointerId) {
+              return;
+            }
+            const x = event.clientX - press.x;
+            const y = event.clientY - press.y;
+            if (!press.dragging && Math.hypot(x, y) < DECK_DRAG_DISTANCE) {
+              return;
+            }
+            if (!press.dragging) {
+              press.dragging = true;
+              suppressClick.current = true;
+              closeMenu(false);
+              resumeHover.current = pauseHoverTooltips();
+            }
+            setOffset({
+              x,
+              y,
+            });
+            // Use the slots, rather than the translated card, so a drag cannot move its own target.
+            const slots =
+              event.currentTarget.parentElement!.parentElement!.querySelectorAll<HTMLElement>(
+                "[data-deck-index]",
+              );
+            press.target = undefined;
+            for (const slot of slots) {
+              const box = slot.parentElement!.getBoundingClientRect();
+              if (
+                event.clientX >= box.left - DECK_GAP / 2
+                && event.clientX <= box.right + DECK_GAP / 2
+                && event.clientY >= box.top
+                && event.clientY <= box.bottom
+              ) {
+                press.target = Number(slot.dataset["deckIndex"]);
+                break;
+              }
+            }
+            onDropTarget(press.target);
+          }}
+          onPointerUp={(event) => {
+            const press = pointer.current;
+            if (press === undefined || press.id !== event.pointerId) {
+              return;
+            }
+            endDrag();
+            if (press.dragging && press.target !== undefined) {
+              actions.onDrop(id, press.target);
+            }
+          }}
           ref={cardRef}
+          style={
+            offset === undefined
+              ? undefined
+              : { transform: `translate(${offset.x}px, ${offset.y}px)` }
+          }
           type="button"
         >
           <SuitFace
@@ -1217,10 +1333,10 @@ function SuitMenu({
           actions.onToggleDark(id);
         }}
       />
-      <div className="tw:flex tw:gap-[1em]">
+      <div className="tw:flex tw:gap-[0.5em]">
         {([-1, 1] as const).map((direction) => (
           <button
-            className="tw:cursor-pointer tw:border-none tw:bg-transparent tw:p-0 tw:text-inherit tw:underline tw:disabled:cursor-not-allowed tw:disabled:opacity-40"
+            className="tw:inline-flex tw:min-h-[2.5em] tw:flex-1 tw:cursor-pointer tw:items-center tw:justify-center tw:gap-[0.5em] tw:rounded-[0.4em] tw:border tw:border-solid tw:border-border tw:bg-surface tw:px-[0.7em] tw:py-[0.4em] tw:text-text tw:enabled:hover:border-green tw:enabled:hover:text-green tw:disabled:cursor-not-allowed tw:disabled:opacity-40"
             disabled={direction === -1 ? !canMoveLeft : !canMoveRight}
             key={direction}
             onClick={() => {
@@ -1229,7 +1345,13 @@ function SuitMenu({
             }}
             type="button"
           >
+            {direction === -1 && (
+              <i aria-hidden className="fas fa-arrow-left" />
+            )}
             Move {direction === -1 ? "left" : "right"}
+            {direction === 1 && (
+              <i aria-hidden className="fas fa-arrow-right" />
+            )}
           </button>
         ))}
       </div>

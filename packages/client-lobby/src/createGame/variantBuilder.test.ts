@@ -24,6 +24,7 @@ import {
   getUselessInvertReason,
   getUselessReverseReason,
   moveSuit,
+  moveSuitTo,
   setRankRule,
   toggleCriticalRank,
   toggleDark,
@@ -88,6 +89,16 @@ describe("variant builder", () => {
     expect(
       getSuitToggleBlockReason(getChoice("r"), suitPart("r")),
     ).toBeDefined();
+  });
+
+  test("moves a suit across several positions without changing its flags", () => {
+    const choice = getChoice("r.rev-y-g.inv-b-p_5crit");
+    const moved = moveSuitTo(choice, "r", 3);
+    expect(getRecipe(moved)).toBe("y-g.inv-b-r.rev-p_5crit");
+    expect(getRecipe(moveSuitTo(moved, "r", 0))).toBe(getRecipe(choice));
+    expect(moveSuitTo(choice, "missing", 0)).toBe(choice);
+    expect(moveSuitTo(choice, "r", -1)).toBe(choice);
+    expect(moveSuitTo(choice, "r", choice.suits.length)).toBe(choice);
   });
 
   test("keeps equivalent rules until the player changes them", () => {

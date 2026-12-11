@@ -967,19 +967,25 @@ export function moveSuit(
   id: string,
   direction: -1 | 1,
 ): Choice {
+  return moveSuitTo(choice, id, getDeckSuitIds(choice).indexOf(id) + direction);
+}
+
+/** Moves a suit to a deck position, keeping the other suits in their order. */
+export function moveSuitTo(
+  choice: Choice,
+  id: string,
+  destination: number,
+): Choice {
   const index = getDeckSuitIds(choice).indexOf(id);
-  const other = index + direction;
-  if (index === -1 || other < 0 || other >= choice.suits.length) {
+  if (index === -1 || destination < 0 || destination >= choice.suits.length) {
     return choice;
   }
   const suits = [...choice.suits];
-  const suit = suits[index];
-  const neighbor = suits[other];
-  if (suit === undefined || neighbor === undefined) {
+  const [suit] = suits.splice(index, 1);
+  if (suit === undefined) {
     return choice;
   }
-  suits[index] = neighbor;
-  suits[other] = suit;
+  suits.splice(destination, 0, suit);
   return {
     ...choice,
     suits,
