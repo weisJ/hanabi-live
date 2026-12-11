@@ -41,9 +41,9 @@ of the repository.
   early, such as terminated games and strikeouts.
 - The variant builder now lets you select and reorder suits. Each ordered recipe
   has its own variant; gameplay-equivalent suggestions are optional.
-
 - Cards in the variant builder can now be dragged to reorder them. Their menus
   have larger move buttons with arrows.
+- Dragging a card in the variant builder now leaves a gap at its drop position.
 
 ## December 7th, 2026
 

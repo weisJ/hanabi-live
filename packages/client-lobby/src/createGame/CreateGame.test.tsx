@@ -424,9 +424,22 @@ describe("CreateGame", () => {
     );
   });
 
-  test.each(["mouse", "touch"])(
-    "reorders cards with a %s pointer and cancels an unfinished drag",
-    (pointerType) => {
+  test.each([
+    {
+      pointerType: "mouse",
+      columns: 5,
+    },
+    {
+      pointerType: "touch",
+      columns: 5,
+    },
+    {
+      pointerType: "mouse",
+      columns: 2,
+    },
+  ])(
+    "previews a $pointerType drag in $columns columns and cancels an unfinished drag",
+    ({ pointerType, columns }) => {
       showPage();
       fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
       const cards = [
@@ -436,17 +449,22 @@ describe("CreateGame", () => {
       Object.defineProperty(red, "setPointerCapture", { value: vi.fn() });
       for (const [index, card] of cards.entries()) {
         vi.spyOn(card.parentElement!, "getBoundingClientRect").mockReturnValue(
-          new DOMRect(index * 44, 0, 40, 60),
+          new DOMRect(
+            (index % columns) * 44,
+            Math.floor(index / columns) * 64,
+            40,
+            60,
+          ),
         );
       }
-      function pointer(type: string, clientX: number) {
+      function pointer(type: string, clientX: number, clientY = 20) {
         fireEvent(
           red,
           Object.assign(
             new MouseEvent(type, {
               bubbles: true,
               clientX,
-              clientY: 20,
+              clientY,
               button: 0,
             }),
             {
@@ -457,19 +475,36 @@ describe("CreateGame", () => {
           ),
         );
       }
+      const targetX = (3 % columns) * 44 + 20;
+      const targetY = Math.floor(3 / columns) * 64 + 20;
       pointer("pointerdown", 20);
-      pointer("pointermove", 150);
+      pointer("pointermove", targetX, targetY);
+      expect(
+        document.querySelector("[data-deck-placeholder]")?.parentElement,
+      ).toBe(cards[3]!.parentElement);
+      for (let index = 1; index <= 3; index++) {
+        const x = (((index - 1) % columns) - (index % columns)) * 44;
+        const y =
+          (Math.floor((index - 1) / columns) - Math.floor(index / columns))
+          * 64;
+        expect(cards[index]!.style.transform).toBe(
+          y === 0 ? `translate(${x}px)` : `translate(${x}px, ${y}px)`,
+        );
+      }
       // The recipe changes only after the drop.
       expect(
         store.getState().session.settings.createTable.options.variantRecipe,
       ).toBe(DEFAULT_VARIANT_RECIPE);
-      pointer("pointercancel", 150);
+      pointer("pointercancel", targetX, targetY);
+      expect(document.querySelector("[data-deck-placeholder]")).toBeNull();
+      expect(cards[1]!.style.transform).toBe("translate(0px)");
       expect(
         store.getState().session.settings.createTable.options.variantRecipe,
       ).toBe(DEFAULT_VARIANT_RECIPE);
       pointer("pointerdown", 20);
-      pointer("pointermove", 150);
-      pointer("pointerup", 150);
+      pointer("pointermove", targetX, targetY);
+      pointer("pointerup", targetX, targetY);
+      expect(document.querySelector("[data-deck-placeholder]")).toBeNull();
       fireEvent.click(red, { detail: 1 });
       expect(
         store.getState().session.settings.createTable.options.variantRecipe,

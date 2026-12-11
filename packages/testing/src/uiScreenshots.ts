@@ -1178,6 +1178,52 @@ function getStates(): readonly State[] {
       },
     },
     {
+      name: "create-game-variant-builder-drag",
+      path: "/",
+      loggedIn: true,
+      isolated: true,
+      prepare: prepareVariantBuilder,
+      hover: async (page) => {
+        // End the previous width's drag outside the deck before starting this one.
+        await page.mouse.up();
+        const builder = page.locator("#create-game-variant-builder");
+        const card = builder.locator('[data-deck-index="0"]');
+        await card.scrollIntoViewIfNeeded();
+        const from = await card.boundingBox();
+        const to = await builder.locator('[data-deck-index="2"]').boundingBox();
+        if (from === null || to === null) {
+          throw new Error("The deck cards are not on the screen.");
+        }
+        // Hold the card near its top, so the gap remains visible above it.
+        await page.mouse.move(
+          from.x + from.width / 2,
+          from.y + from.height * 0.15,
+        );
+        await page.mouse.down();
+        await page.mouse.move(to.x + to.width / 2, to.y + to.height * 0.9, {
+          steps: DRAG_STEPS,
+        });
+        await builder.locator("[data-deck-placeholder]").waitFor();
+        const shifted = await builder
+          .locator('[data-deck-index="1"]')
+          .boundingBox();
+        const gap = await builder
+          .locator("[data-deck-placeholder]")
+          .boundingBox();
+        if (
+          shifted === null
+          || gap === null
+          || Math.abs(shifted.x - from.x) > 1
+          || Math.abs(gap.x - to.x) > 1
+        ) {
+          throw new Error("The deck did not leave a gap at the drop position.");
+        }
+      },
+      cleanup: async (page) => {
+        await page.mouse.up();
+      },
+    },
+    {
       name: "create-game-variant-builder-suit-menu",
       path: "/",
       loggedIn: true,
