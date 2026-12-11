@@ -4186,7 +4186,8 @@ async fn findvariant_picks_a_variant_that_everyone_needs_for_an_achievement_once
         .execute(&h.store.primary)
         .await?;
         let after = achievement_choices(&mut h, id).await?;
-        ensure!(after + 1 == before, "{before} choices became {after}");
+        // The five-suit and six-suit Pink variants share this achievement.
+        ensure!(after + 2 == before, "{before} choices became {after}");
         Ok::<(), anyhow::Error>(())
     }
     .await;
