@@ -800,6 +800,39 @@ describe("CreateGame", () => {
     expect(rules.contains(picker)).toBe(false);
   });
 
+  test("the builder accepts and copies shared expert settings", async () => {
+    setTestVariantNames();
+    showPage();
+    fireEvent.click(screen.getByRole("button", { name: "Build a variant" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit the name of the variant" }),
+    );
+    const name = "Expert[||1:-:12,2:-:23,3:-:34,4:-:45,5:-:15] r-y-g-b-p";
+    await act(async () => {
+      fireEvent.paste(screen.getByRole("textbox", { name: "Variant name" }), {
+        clipboardData: {
+          getData: () => name,
+        },
+      });
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("textbox", { name: "Variant name" })).toBeNull();
+    expect(
+      document.querySelector("[data-expert-builder]")?.textContent,
+    ).toContain(name);
+    const recipe =
+      store.getState().session.settings.createTable.options.variantRecipe;
+    expect(
+      parseRecipe(recipe).expert?.suits.every(
+        (suit) => suit.cards[0]?.clueRanks.join("") === "12",
+      ),
+    ).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy the name of the variant" }),
+    );
+    expect(copyStringToClipboard).toHaveBeenCalledWith(name);
+  });
+
   test("the expert builder copies its name and accepts another variant name", async () => {
     setTestVariantNames();
     showPage();

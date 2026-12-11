@@ -1410,7 +1410,25 @@ function getStates(): readonly State[] {
       path: "/",
       loggedIn: true,
       isolated: true,
-      prepare: prepareExpertBuilder,
+      prepare: async (page) => {
+        await prepareExpertBuilder(page);
+        await page
+          .getByRole("button", {
+            name: "Edit the name of the variant",
+            exact: true,
+          })
+          .click();
+        const field = page.getByRole("textbox", {
+          name: "Variant name",
+          exact: true,
+        });
+        await field.fill(
+          "Expert[||1:-:12,2:-:23,3:-:34,4:-:45,5:-:15] r-y-g-b-p",
+        );
+        await field.press("Enter");
+        await field.waitFor({ state: "hidden" });
+        await settle(page);
+      },
     },
     {
       name: "create-game-expert-appearance-tooltip",

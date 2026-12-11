@@ -524,7 +524,7 @@ function getNamedDeck(
  * server checks that the recipe makes a game.
  */
 export function getNameRecipe(name: string): string | undefined {
-  if (name.trim().startsWith("Expert ")) {
+  if (/^Expert(?:\[| )/u.test(name.trim())) {
     return getExpertNameRecipe(name.trim());
   }
   const text = name.trim().toLowerCase();

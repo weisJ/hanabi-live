@@ -37,6 +37,7 @@ of the repository.
 - Expert cards show custom color clue matches as corner segments.
 - Expert mode can set which cards give back a hint on play, with `+` in the name
   for cards that differ from the rank's default.
+- Expert variant names can share card settings in one block after `Expert`.
 
 ## December 8th, 2026
 
