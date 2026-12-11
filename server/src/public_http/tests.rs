@@ -1112,9 +1112,9 @@ async fn profile_counts_wins_toward_achievements() {
         return;
     };
     // Games 1 to 9 are wins in No Variant. Game 10 is of "One Extra Card", game 11 is of "All
-    // or Nothing", and game 12 does not reach the max score. Game 13 is a win in Rainbow. Games 14
-    // and 16 are wins in Rainbow (6 Suits) and Rainbow (4 Suits), which do not count toward
-    // Rainbow. Game 16 has 4 players, and Rainbow (4 Suits) is not a curated variant, so it does
+    // or Nothing", and game 12 does not reach the max score. Games 13
+    // and 14 are wins in five- and six-suit Rainbow. Game 16 is a win in Rainbow (4 Suits), which
+    // does not count toward Rainbow. It has 4 players and is not curated, so it does
     // not count toward the 4-player achievement. Game 19 is a win in Pink with 4 players. Game 20
     // is a win in No Variant with 2 players, which does not count. Games 21 and 22 are wins in
     // Rainbow-Fives and Rainbow-Ones (6 Suits). Only game 21 counts toward Rainbow-Fives.
@@ -1123,7 +1123,7 @@ async fn profile_counts_wins_toward_achievements() {
     // in Black (6 Suits), Critical Fours (6 Suits), and Totally Blind. Totally Blind does not
     // count toward Color Blind or Number Blind. "Lights Out" leaves out Black. Game 29 is a
     // win in Critical Fours & Rainbow (6 Suits), which does not count toward Critical Fours. The
-    // wins with 3 players in curated variants are games 1 to 9, 13, 21, 23, and 25 to 28.
+    // wins with 3 players in curated variants are games 1 to 9, 13, 14, 21, 23, and 25 to 28.
     #[expect(
         clippy::disallowed_methods,
         reason = "test SQL that sets up database state directly"
@@ -1171,7 +1171,7 @@ async fn profile_counts_wins_toward_achievements() {
     let progress = HashMap::from([
         ("noVariant10Wins", 9),
         ("noVariant100Wins", 9),
-        ("rainbow10Wins", 1),
+        ("rainbow10Wins", 2),
         ("pink10Wins", 1),
         ("threePlayers10Wins", 10),
         ("fourPlayers10Wins", 1),
