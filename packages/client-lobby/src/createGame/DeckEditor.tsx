@@ -113,6 +113,13 @@ export function useDeckLayout(): DeckLayout {
   };
 }
 
+/** The fixed deck slots and the position where the dragged suit will land. */
+interface DeckPreview {
+  readonly source: number;
+  readonly target: number;
+  readonly slots: readonly DOMRect[];
+}
+
 /** The variant's suits, drawn as the cards of a game, without ranks. */
 export function Deck({
   choice,
@@ -147,7 +154,7 @@ export function Deck({
 }): React.JSX.Element {
   const { cardWidth, figureRef } = layout;
   // A dark swap changes a suit's ID, and so its card. The new card opens its menu again.
-  const [dropTarget, setDropTarget] = useState<number | undefined>();
+  const [preview, setPreview] = useState<DeckPreview>();
   const [reopenId, setReopenId] = useState<string | undefined>();
 
   /** The ID of each suit of the deck, in order. */
@@ -168,12 +175,30 @@ export function Deck({
       >
         {VALID_SUIT_INDEXES.slice(0, variant.suits.length).map((suitIndex) => {
           const id = ids[suitIndex];
+          let previewIndex: number = suitIndex;
+          if (preview !== undefined && suitIndex !== preview.source) {
+            if (suitIndex > preview.source && suitIndex <= preview.target) {
+              previewIndex--;
+            } else if (
+              suitIndex < preview.source
+              && suitIndex >= preview.target
+            ) {
+              previewIndex++;
+            }
+          }
+          const slot = preview?.slots[suitIndex];
+          const destination = preview?.slots[previewIndex];
           return (
             id !== undefined && (
               <DeckCard
                 cardWidth={cardWidth}
-                dropTarget={dropTarget === suitIndex}
-                onDropTarget={setDropTarget}
+                dropTarget={preview?.target === suitIndex}
+                onPreview={setPreview}
+                previewOffset={
+                  slot === undefined || destination === undefined
+                    ? undefined
+                    : { x: destination.x - slot.x, y: destination.y - slot.y }
+                }
                 choice={choice}
                 choose={choose}
                 id={id}
@@ -482,7 +507,8 @@ const DECK_DRAG_DISTANCE = 6;
 function DeckCard({
   cardWidth,
   dropTarget,
-  onDropTarget,
+  onPreview,
+  previewOffset,
   choice,
   choose,
   id,
@@ -494,7 +520,9 @@ function DeckCard({
 }: {
   readonly cardWidth: number;
   readonly dropTarget: boolean;
-  readonly onDropTarget: (index: number | undefined) => void;
+  readonly onPreview: (preview: DeckPreview | undefined) => void;
+  readonly previewOffset:
+    { readonly x: number; readonly y: number } | undefined;
   readonly choice: Choice;
   readonly choose: (changed: Choice) => void;
   readonly id: string;
@@ -545,7 +573,7 @@ function DeckCard({
   function endDrag() {
     pointer.current = undefined;
     setOffset(undefined);
-    onDropTarget(undefined);
+    onPreview(undefined);
     resumeHover.current?.();
     resumeHover.current = undefined;
   }
@@ -567,16 +595,24 @@ function DeckCard({
        * innermost tooltip shows. A tap opens the menu, which shows the description too.
        */}
       <span
-        className="tw:inline-flex"
+        className="tw:relative tw:inline-flex"
         ref={tooltipRefHtml(
           `<strong>${escapeHtml(name)}</strong><br>${escapeHtml(getSuitDescriptionById(id))}`,
           { tapOpens: false },
         )}
       >
+        {dropTarget && (
+          <span
+            aria-hidden
+            className="tw:pointer-events-none tw:absolute tw:inset-0 tw:border-2 tw:border-dashed tw:border-green tw:bg-green/10"
+            data-deck-placeholder
+            style={{ borderRadius: getCardCornerRadius(cardWidth) }}
+          />
+        )}
         <button
           aria-haspopup="dialog"
           aria-label={name}
-          className={`tw:relative tw:touch-none tw:select-none tw:border-none tw:bg-transparent tw:p-0 tw:leading-none ${offset === undefined ? "tw:cursor-grab tw:hover:-translate-y-[2px]" : "tw:z-10 tw:cursor-grabbing tw:opacity-80"} ${dropTarget ? "tw:rounded-[0.3em] tw:outline-2 tw:outline-offset-2 tw:outline-green" : ""}`}
+          className={`tw:relative tw:touch-none tw:select-none tw:border-none tw:bg-transparent tw:p-0 tw:leading-none ${offset === undefined ? "tw:cursor-grab tw:hover:-translate-y-[2px]" : "tw:z-10 tw:cursor-grabbing tw:opacity-80"}`}
           data-deck-index={suitIndex}
           onClick={(event) => {
             if (suppressClick.current && event.detail !== 0) {
@@ -630,20 +666,26 @@ function DeckCard({
               event.currentTarget.parentElement!.parentElement!.querySelectorAll<HTMLElement>(
                 "[data-deck-index]",
               );
+            const boxes = [...slots].map((slot) =>
+              slot.parentElement!.getBoundingClientRect(),
+            );
             press.target = undefined;
-            for (const slot of slots) {
-              const box = slot.parentElement!.getBoundingClientRect();
+            for (const [index, box] of boxes.entries()) {
               if (
                 event.clientX >= box.left - DECK_GAP / 2
                 && event.clientX <= box.right + DECK_GAP / 2
                 && event.clientY >= box.top
                 && event.clientY <= box.bottom
               ) {
-                press.target = Number(slot.dataset["deckIndex"]);
+                press.target = index;
                 break;
               }
             }
-            onDropTarget(press.target);
+            onPreview({
+              source: suitIndex,
+              target: press.target ?? suitIndex,
+              slots: boxes,
+            });
           }}
           onPointerUp={(event) => {
             const press = pointer.current;
@@ -656,11 +698,9 @@ function DeckCard({
             }
           }}
           ref={cardRef}
-          style={
-            offset === undefined
-              ? undefined
-              : { transform: `translate(${offset.x}px, ${offset.y}px)` }
-          }
+          style={{
+            transform: `translate(${(offset ?? previewOffset)?.x ?? 0}px, ${(offset ?? previewOffset)?.y ?? 0}px)`,
+          }}
           type="button"
         >
           {suit !== undefined && (
