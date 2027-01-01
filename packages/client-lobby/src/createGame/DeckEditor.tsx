@@ -7,6 +7,7 @@ import {
 } from "@hanabi-live/client-core/cardArt/constants.ts";
 import { SuitFace } from "@hanabi-live/client-core/cardArt/SuitFace.tsx";
 import { CopyVariantNameButton } from "@hanabi-live/client-core/CopyVariantNameButton.tsx";
+import { pauseHoverTooltips } from "@hanabi-live/client-core/Tooltip.ts";
 import {
   tooltipRef,
   tooltipRefHtml,
@@ -45,6 +46,7 @@ import {
   getSuitFlags,
   getSuitName,
   moveSuit,
+  moveSuitTo,
   toggleDark,
   toggleSuit,
   toggleSuitFlag,
@@ -145,6 +147,7 @@ export function Deck({
 }): React.JSX.Element {
   const { cardWidth, figureRef } = layout;
   // A dark swap changes a suit's ID, and so its card. The new card opens its menu again.
+  const [dropTarget, setDropTarget] = useState<number | undefined>();
   const [reopenId, setReopenId] = useState<string | undefined>();
 
   /** The ID of each suit of the deck, in order. */
@@ -169,6 +172,8 @@ export function Deck({
             id !== undefined && (
               <DeckCard
                 cardWidth={cardWidth}
+                dropTarget={dropTarget === suitIndex}
+                onDropTarget={setDropTarget}
                 choice={choice}
                 choose={choose}
                 id={id}
@@ -246,7 +251,7 @@ export function Deck({
             )}
           </figcaption>
           <p className="tw:m-0 tw:text-[0.9em] tw:text-text-label">
-            Click a card to make it dark, reversed, or inverted.
+            Drag cards to reorder them. Click a card for more options.
           </p>
         </div>
         <ResetButton onReset={onReset} />
@@ -467,6 +472,8 @@ function NameField({
   );
 }
 
+const DECK_DRAG_DISTANCE = 6;
+
 /**
  * A card of the deck. Resting the pointer on it shows its suit's name and what the suit does, as
  * the suit's chip does. A click opens its menu in the site's tooltip, which makes the suit dark,
@@ -474,6 +481,8 @@ function NameField({
  */
 function DeckCard({
   cardWidth,
+  dropTarget,
+  onDropTarget,
   choice,
   choose,
   id,
@@ -484,6 +493,8 @@ function DeckCard({
   variant,
 }: {
   readonly cardWidth: number;
+  readonly dropTarget: boolean;
+  readonly onDropTarget: (index: number | undefined) => void;
   readonly choice: Choice;
   readonly choose: (changed: Choice) => void;
   readonly id: string;
@@ -498,7 +509,21 @@ function DeckCard({
   readonly variant: Variant;
 }) {
   const cardRef = useRef<HTMLButtonElement>(null);
+  const pointer = useRef<
+    | {
+        id: number;
+        x: number;
+        y: number;
+        dragging: boolean;
+        target: number | undefined;
+      }
+    | undefined
+  >(undefined);
+  const suppressClick = useRef(false);
+  const resumeHover = useRef<(() => void) | undefined>(undefined);
+  const [offset, setOffset] = useState<{ x: number; y: number }>();
   const { menu, tooltipRef: menuRef } = useTooltipMenu(cardRef);
+  useEffect(() => () => resumeHover.current?.(), []);
   const suit = variant.suits[suitIndex];
   const flags = getSuitFlags(choice, id);
   const reversed = flags.includes(suitFlagSchema.enum.rev);
@@ -515,6 +540,14 @@ function DeckCard({
     if (returnFocus) {
       cardRef.current?.focus();
     }
+  }
+
+  function endDrag() {
+    pointer.current = undefined;
+    setOffset(undefined);
+    onDropTarget(undefined);
+    resumeHover.current?.();
+    resumeHover.current = undefined;
   }
 
   // Only a new card reopens its menu, after a dark swap.
@@ -543,15 +576,91 @@ function DeckCard({
         <button
           aria-haspopup="dialog"
           aria-label={name}
-          className="tw:cursor-pointer tw:border-none tw:bg-transparent tw:p-0 tw:leading-none tw:hover:-translate-y-[2px]"
-          onClick={() => {
+          className={`tw:relative tw:touch-none tw:select-none tw:border-none tw:bg-transparent tw:p-0 tw:leading-none ${offset === undefined ? "tw:cursor-grab tw:hover:-translate-y-[2px]" : "tw:z-10 tw:cursor-grabbing tw:opacity-80"} ${dropTarget ? "tw:rounded-[0.3em] tw:outline-2 tw:outline-offset-2 tw:outline-green" : ""}`}
+          data-deck-index={suitIndex}
+          onClick={(event) => {
+            if (suppressClick.current && event.detail !== 0) {
+              suppressClick.current = false;
+              return;
+            }
             if (menuRef.current?.isOpen === true) {
               closeMenu(false);
             } else {
               openMenu();
             }
           }}
+          onLostPointerCapture={endDrag}
+          onPointerCancel={endDrag}
+          onPointerDown={(event) => {
+            if (!event.isPrimary || event.button !== 0) {
+              return;
+            }
+            suppressClick.current = false;
+            pointer.current = {
+              id: event.pointerId,
+              x: event.clientX,
+              y: event.clientY,
+              dragging: false,
+              target: undefined,
+            };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const press = pointer.current;
+            if (press === undefined || press.id !== event.pointerId) {
+              return;
+            }
+            const x = event.clientX - press.x;
+            const y = event.clientY - press.y;
+            if (!press.dragging && Math.hypot(x, y) < DECK_DRAG_DISTANCE) {
+              return;
+            }
+            if (!press.dragging) {
+              press.dragging = true;
+              suppressClick.current = true;
+              closeMenu(false);
+              resumeHover.current = pauseHoverTooltips();
+            }
+            setOffset({
+              x,
+              y,
+            });
+            // Use the slots, rather than the translated card, so a drag cannot move its own target.
+            const slots =
+              event.currentTarget.parentElement!.parentElement!.querySelectorAll<HTMLElement>(
+                "[data-deck-index]",
+              );
+            press.target = undefined;
+            for (const slot of slots) {
+              const box = slot.parentElement!.getBoundingClientRect();
+              if (
+                event.clientX >= box.left - DECK_GAP / 2
+                && event.clientX <= box.right + DECK_GAP / 2
+                && event.clientY >= box.top
+                && event.clientY <= box.bottom
+              ) {
+                press.target = Number(slot.dataset["deckIndex"]);
+                break;
+              }
+            }
+            onDropTarget(press.target);
+          }}
+          onPointerUp={(event) => {
+            const press = pointer.current;
+            if (press === undefined || press.id !== event.pointerId) {
+              return;
+            }
+            endDrag();
+            if (press.dragging && press.target !== undefined) {
+              choose(moveSuitTo(choice, id, press.target));
+            }
+          }}
           ref={cardRef}
+          style={
+            offset === undefined
+              ? undefined
+              : { transform: `translate(${offset.x}px, ${offset.y}px)` }
+          }
           type="button"
         >
           {suit !== undefined && (
