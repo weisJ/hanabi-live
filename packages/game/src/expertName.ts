@@ -6,6 +6,7 @@ import {
   DEFAULT_CARD_RANKS,
   EXPERT_COLOR_CODES,
   expertRulesSchema,
+  MAX_DECK_SIZE,
   MAX_RANK,
 } from "./generated/protocol.ts";
 import type { ExpertCard, ExpertRules, Recipe } from "./recipe.ts";
@@ -138,6 +139,129 @@ function sameCard(first: ExpertCard, second: ExpertCard): boolean {
   );
 }
 
+const CARD_OVERRIDE =
+  /^(?<rank>[1-5])(?:x(?<copies>0|[1-9]\d*))?(?<inverted>!)?(?<clue>\+)?(?::(?<colors>-|[A-Za-z]*)(?::(?<ranks>[1-5]*))?)?$/u;
+
+/** A shared block and a suit block use the same fields. A suit replaces a whole rank entry. */
+function splitSettings(fields: string) {
+  const [colors = "", order = "", overrides = "", ...extra] = fields.split("|");
+  if (extra.length > 0) {
+    throw new Error("Too many expert suit fields.");
+  }
+  if (colors !== "" && colors !== "-") {
+    readColors(colors);
+  }
+  if (
+    order !== ""
+    && (order.length !== DEFAULT_CARD_RANKS.length
+      || DEFAULT_CARD_RANKS.some((rank) => !order.includes(String(rank))))
+  ) {
+    throw new Error("Invalid expert play order.");
+  }
+  const cards = overrides === "" ? [] : overrides.split(",");
+  if (new Set(cards.map((card) => card[0])).size !== cards.length) {
+    throw new Error("Repeated expert card override.");
+  }
+  for (const card of cards) {
+    const match = CARD_OVERRIDE.exec(card)?.groups;
+    if (match === undefined) {
+      throw new Error("Invalid expert card override.");
+    }
+    const { copies, colors: clueColors, ranks: clueRanks } = match;
+    if (Number(copies ?? 0) > MAX_DECK_SIZE) {
+      throw new Error("Invalid expert card override.");
+    }
+    if (clueColors !== undefined && clueColors !== "-") {
+      readColors(clueColors);
+    }
+    if (
+      clueRanks !== undefined
+      && new Set(clueRanks).size !== clueRanks.length
+    ) {
+      throw new Error("Expert rank clues must not repeat.");
+    }
+  }
+  return {
+    colors,
+    order,
+    cards,
+  };
+}
+
+function settingsCode(
+  colors: string,
+  order: string,
+  cards: readonly string[],
+): string {
+  const fields = [colors, order, cards.join(",")];
+  while (fields.at(-1) === "") {
+    fields.pop();
+  }
+  return fields.join("|");
+}
+
+/** Use one shared block when it makes the name shorter. */
+function shareSettings(suits: readonly string[], suffix: string): string {
+  const plain = `Expert ${suits.join("-")}${suffix}`;
+  if (suits.length < 2) {
+    return plain;
+  }
+  const parts = suits.map((suit) => {
+    const index = suit.indexOf("[");
+    return {
+      name: index === -1 ? suit : suit.slice(0, index),
+      ...splitSettings(index === -1 ? "" : suit.slice(index + 1, -1)),
+    };
+  });
+  const first = parts[0];
+  if (first === undefined) {
+    return plain;
+  }
+  const colors = parts.every((part) => part.colors === first.colors)
+    ? first.colors
+    : "";
+  const order = parts.every((part) => part.order === first.order)
+    ? first.order
+    : "";
+  const cards = first.cards.filter((card) =>
+    parts.every((part) => part.cards.includes(card)),
+  );
+  const shared = settingsCode(colors, order, cards);
+  if (shared === "") {
+    return plain;
+  }
+  const local = parts.map((part) => {
+    const code = settingsCode(
+      part.colors === colors ? "" : part.colors,
+      part.order === order ? "" : part.order,
+      part.cards.filter((card) => !cards.includes(card)),
+    );
+    return part.name + (code === "" ? "" : `[${code}]`);
+  });
+  const compact = `Expert[${shared}] ${local.join("-")}${suffix}`;
+  return compact.length < plain.length ? compact : plain;
+}
+
+function mergeSettings(
+  shared: string | undefined,
+  local: string | undefined,
+): string | undefined {
+  if (shared === undefined) {
+    return local;
+  }
+  const base = splitSettings(shared);
+  const suit = splitSettings(local ?? "");
+  const cards = new Map(base.cards.map((card) => [card[0], card]));
+  for (const card of suit.cards) {
+    cards.set(card[0], card);
+  }
+  return settingsCode(
+    suit.colors === "" ? base.colors : suit.colors,
+    suit.order === "" ? base.order : suit.order,
+    [...cards.values()],
+  );
+}
+
 export function getExpertName(recipe: Recipe): string {
   const { expert } = recipe;
   if (expert === undefined) {
@@ -227,16 +351,23 @@ export function getExpertName(recipe: Recipe): string {
     .split("_")
     .slice(1)
     .join("_");
-  return `Expert ${suits.join("-")}${suffix === "" ? "" : `_${suffix}`}`;
+  return shareSettings(suits, suffix === "" ? "" : `_${suffix}`);
 }
 
 /** Parses only the explicit expert code; ordinary names use the normal name parser. */
 export function getExpertNameRecipe(name: string): string | undefined {
-  if (!name.startsWith("Expert ")) {
+  const header = /^Expert(?:\[(?<shared>[^[\]]*)\])? (?<deck>.+)$/u.exec(
+    name,
+  )?.groups;
+  const { deck, shared: sharedSettings } = header ?? {};
+  if (deck === undefined) {
     return undefined;
   }
   try {
-    const text = name.slice("Expert ".length);
+    const text = deck;
+    if (sharedSettings !== undefined) {
+      splitSettings(sharedSettings);
+    }
     const tokens = text.match(
       /[a-z]+(?:\.[a-z]+)*(?:\[[^[\]]*\])?|_[0-9a-z]+|-/gu,
     );
@@ -259,15 +390,15 @@ export function getExpertNameRecipe(name: string): string | undefined {
     const expert = expertRulesSchema.parse({
       ...normal,
       suits: normal.suits.map((base, index) => {
-        const fields = settings[index];
+        const fields = mergeSettings(sharedSettings, settings[index]);
         if (fields === undefined) {
           return base;
         }
-        const [shared = "", order = "", overrides = "", ...extra] =
-          fields.split("|");
-        if (extra.length > 0) {
-          throw new Error("Too many expert suit fields.");
-        }
+        const {
+          colors: shared,
+          order,
+          cards: overrides,
+        } = splitSettings(fields);
         const cards = DEFAULT_CARD_RANKS.map((rank) => {
           const normalCard = base.cards.find((card) => card.rank === rank);
           if (normalCard === undefined) {
@@ -282,11 +413,8 @@ export function getExpertNameRecipe(name: string): string | undefined {
           };
         });
         const changed = new Set<number>();
-        for (const override of overrides === "" ? [] : overrides.split(",")) {
-          const match =
-            /^(?<rank>[1-5])(?:x(?<copies>0|[1-9]\d*))?(?<inverted>!)?(?<clue>\+)?(?::(?<colors>-|[A-Za-z]*)(?::(?<ranks>[1-5]*))?)?$/u.exec(
-              override,
-            )?.groups;
+        for (const override of overrides) {
+          const match = CARD_OVERRIDE.exec(override)?.groups;
           if (match === undefined) {
             throw new Error("Invalid expert card override.");
           }
