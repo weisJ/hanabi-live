@@ -391,13 +391,12 @@ export function getStates(): readonly State[] {
         await clickNav(page, "create-game");
         await page.click('button[aria-label="Build a variant"]');
         const builder = page.locator("#create-game-variant-builder");
-        // Fewer than the most suits, so that the deck shows its empty slots.
-        await builder
-          .getByRole("button", {
-            name: "4 suits",
-            exact: true,
-          })
-          .click();
+        for (const name of ["Yellow", "Green", "Blue", "Purple"]) {
+          await builder
+            .getByRole("button", { name, exact: true })
+            .last()
+            .click();
+        }
         await builder
           .getByRole("button", {
             name: "Rainbow",
@@ -442,11 +441,10 @@ export function getStates(): readonly State[] {
         await page
           .locator("#create-game-variant-dropdown1")
           .locator("option", {
-            hasText:
-              "Pink-Ones & Brown-Fives & Tomato & Black & Rainbow (4 Suits)",
+            hasText: "[r-ra-bk-tomato_1pi_5br]",
           })
           .waitFor({ state: "attached" });
-        await builder.getByText("Plays as:").waitFor();
+        await builder.getByText("Equivalent game:").waitFor();
         // The menu of a deck card, which makes its suit dark, reversed, or inverted. The deck comes
         // before the suit buttons of the same name.
         await builder

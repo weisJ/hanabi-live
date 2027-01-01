@@ -3,7 +3,6 @@
 
 import { globals } from "@hanabi-live/client-core/Globals.ts";
 import { tooltipRef } from "@hanabi-live/client-core/tooltipRef.ts";
-import { pluralize } from "@hanabi-live/client-core/utils.ts";
 import type { ReplyData } from "@hanabi-live/data";
 import type { Suit } from "@hanabi-live/game";
 import {
@@ -11,7 +10,6 @@ import {
   DEFAULT_VARIANT_RECIPE,
   getRankWord,
   getRecipeName,
-  VALID_SUIT_INDEXES,
 } from "@hanabi-live/game";
 import { useEffect, useId, useRef, useState } from "react";
 import { Deck, useDeckLayout } from "./DeckEditor.tsx";
@@ -21,7 +19,6 @@ import {
   getAbundantBlockReason,
   getCriticalRankBlockReason,
   getFlagBlockReason,
-  getNumSuitsBlockReason,
   getScarceBlockReason,
   getSmallDeckBlockReason,
   getSpecialRankBlockReason,
@@ -37,13 +34,13 @@ import type {
 import {
   getChoice,
   getChosenVersion,
+  getDeckSuitIds,
   getDeckVariant,
   getFlagTooltip,
   getIncompleteReason,
   getParts,
   getRecipe,
   getSpecialRule,
-  setNumSuits,
   setRankRule,
   toggleAbundantRank,
   toggleCriticalRank,
@@ -85,9 +82,6 @@ const COLORED_SUIT_GROUPS = [
 }>;
 
 /** The numbers of suits that a player can pick, from 1 to the most that a deck has. */
-const NUM_SUITS_OPTIONS: readonly number[] = VALID_SUIT_INDEXES.map(
-  (suitIndex) => suitIndex + 1,
-);
 
 export function VariantBuilder({
   onChange,
@@ -142,14 +136,13 @@ export function VariantBuilder({
   const deck = getDeckVariant(choice, getRecipeName(recipe));
   const tableVariant = useTableVariant(
     incompleteReason === undefined ? recipe : undefined,
-    deck.name,
   );
   const deckLayout = useDeckLayout();
 
   /** The chip of a suit, which adds the suit to the deck, or removes it. */
   function suitChip(part: SuitPart) {
     const { id, suit } = part;
-    const pressed = getChosenVersion(choice, id) !== undefined;
+    const pressed = getDeckSuitIds(choice).includes(id);
     const next = toggleSuit(choice, id);
     return (
       <Chip
@@ -199,19 +192,8 @@ export function VariantBuilder({
       />
 
       <PartSection heading="Suits">
-        <PartRow label="Total suits">
-          {NUM_SUITS_OPTIONS.map((numSuits) => (
-            <Chip
-              disabledReason={getNumSuitsBlockReason(choice, numSuits)}
-              key={numSuits}
-              label={String(numSuits)}
-              name={`${numSuits} ${pluralize(numSuits, "suit")}`}
-              onClick={() => {
-                choose(setNumSuits(choice, numSuits));
-              }}
-              pressed={numSuits === choice.numSuits}
-            />
-          ))}
+        <PartRow label="Normal">
+          {parts.suits.filter(({ group }) => group === "normal").map(suitChip)}
         </PartRow>
         <PartRow label="Special">
           {parts.suits.filter(({ group }) => group === "special").map(suitChip)}
@@ -599,10 +581,7 @@ type TableVariant = ReplyData["tableVariant"];
  * `tableVariant` request), when it is another variant than `name`. It is undefined until the server
  * answers for this recipe.
  */
-function useTableVariant(
-  recipe: string | undefined,
-  name: string,
-): TableVariant | undefined {
+function useTableVariant(recipe: string | undefined): TableVariant | undefined {
   const [found, setFound] = useState<
     | {
         readonly recipe: string;
@@ -630,9 +609,7 @@ function useTableVariant(
   if (recipe === undefined || found?.recipe !== recipe) {
     return undefined;
   }
-  // A recipe in another order, or another name for the same recipe, is the same variant.
+  // Only applying a suggestion changes the selected recipe.
   const { variant } = found;
-  return variant.recipe === recipe || variant.name === name
-    ? undefined
-    : variant;
+  return variant.recipe === recipe ? undefined : variant;
 }

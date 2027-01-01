@@ -39,12 +39,12 @@ import {
 } from "./variantBlockReasons.ts";
 import type { Choice } from "./variantBuilder.ts";
 import {
-  getChosenSuitIds,
   getDeckSuitIds,
   getMissingSuits,
   getOtherVersion,
   getSuitFlags,
   getSuitName,
+  moveSuit,
   toggleDark,
   toggleSuit,
   toggleSuitFlag,
@@ -205,22 +205,20 @@ export function Deck({
           <figcaption className="tw:flex tw:max-w-full tw:flex-col tw:gap-[0.15em]">
             <NameField
               copyName={
-                incompleteReason === undefined
-                  ? (tableVariantName ?? variant.name)
-                  : undefined
+                incompleteReason === undefined ? variant.name : undefined
               }
               name={variant.name}
               onRecipe={onRecipe}
-              replaced={tableVariantName !== undefined}
+              replaced={false}
             />
             {tableVariantName !== undefined && (
               <span className="tw:flex tw:flex-wrap tw:items-center tw:gap-x-[0.6em] tw:gap-y-[0.3em] tw:text-[0.9em] tw:text-text-label">
                 <span
                   ref={tooltipRef(
-                    `This deck plays the same game as ${tableVariantName}, with other suits. A table with this deck gets ${tableVariantName}, so that the players of the same game share their scores.`,
+                    `This deck plays the same game as ${tableVariantName}, with other suits. Apply this suggestion only if you want to change your selected recipe.`,
                   )}
                 >
-                  Plays as:{" "}
+                  Equivalent game:{" "}
                   <span className="tw:font-bold tw:text-text">
                     {tableVariantName}
                   </span>
@@ -665,8 +663,21 @@ function SuitMenu({
           choose(toggleSuitFlag(choice, id, suitFlagSchema.enum.inv));
         }}
       />
+      <div className="tw:flex tw:gap-[0.4em]">
+        {([-1, 1] as const).map((direction) => (
+          <button
+            type="button"
+            className="button small"
+            key={direction}
+            disabled={moveSuit(choice, id, direction) === choice}
+            onClick={() => choose(moveSuit(choice, id, direction))}
+          >
+            Move {direction === -1 ? "left" : "right"}
+          </button>
+        ))}
+      </div>
       {/* The menu can remove a suit that the player picked. The normal suits fill the rest. */}
-      {getChosenSuitIds(choice).includes(id) && (
+      {
         <RemoveButton
           blockedReason={getChangeBlockReason(choice, toggleSuit(choice, id))}
           onRemove={() => {
@@ -674,7 +685,7 @@ function SuitMenu({
             choose(toggleSuit(choice, id));
           }}
         />
-      )}
+      }
     </div>
   );
 }

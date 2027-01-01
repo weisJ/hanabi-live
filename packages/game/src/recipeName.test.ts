@@ -10,6 +10,38 @@ describe("getRecipeName", () => {
     expect(wrong).toEqual([]);
   });
 
+  test("gives ordered recipes distinct names that parse back exactly", () => {
+    const recipes = [
+      "r-y-g-b-p",
+      "y-r-g-b-p",
+      "p-b-g-y-r",
+      "r-y-g-b-bk-ra",
+      "bk-ra-r-y-g-b",
+      "r-y-g-b-ra-bk",
+      "ruby-yam-geas",
+      "yam-ruby-geas",
+      "r-y-g-p-jade-pr",
+      "r-y-g-b-jade-pr",
+      "pr-y-g-b-r-jade",
+      "r-y-g-b-ra.dark.rev.inv_1pi_4crit_starved",
+      "ra.dark.rev.inv-r-y-g-b_1pi_4crit_starved",
+      "r-y-g-b-p_cb_cm",
+      "r-y-g-b-p_cm",
+    ];
+    const names = recipes.map(getRecipeName);
+    expect(new Set(names).size).toBe(recipes.length);
+    expect(getRecipeName("y-r-g-b-p")).toBe("No Variant [y-r-g-b-p]");
+    for (const recipe of recipes) {
+      expect(getNameRecipe(getRecipeName(recipe))).toBe(recipe);
+    }
+    expect(getNameRecipe("3 Suits [r-y-r]")).toBeUndefined();
+    expect(getNameRecipe("Red & Red (2 Suits)")).toBeUndefined();
+    expect(getNameRecipe("Black [y-r-g-b-p]")).toBeUndefined();
+    expect(getNameRecipe("No Variant [r-y-g-b-p]")).toBeUndefined();
+    expect(getNameRecipe("No Variant [y-r-g-b-x]")).toBeUndefined();
+    expect(getNameRecipe("No Variant [y-r-g-b-p] trailing")).toBeUndefined();
+  });
+
   test("names a reversed suit of a suit set by itself", () => {
     expect(getRecipeName("ruby-yam-geas")).toBe("Matryoshka (3 Suits)");
     expect(getRecipeName("ruby-yam-geas.rev")).toBe(
