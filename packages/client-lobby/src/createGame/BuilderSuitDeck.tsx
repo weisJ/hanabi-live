@@ -51,7 +51,7 @@ export function useDeckLayout(): {
 }
 
 /** The same suit face in the normal and expert editors. */
-export function SuitFace({
+function SuitFace({
   cardWidth,
   suitIndex,
   variant,

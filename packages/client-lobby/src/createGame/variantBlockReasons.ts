@@ -190,7 +190,7 @@ export function getScarceBlockReason(choice: Choice): string | undefined {
  * Turns off the copy rules that a change left with nothing to change, which the server refuses. For
  * example, Up or Down turns off Scarce Ones.
  */
-export function dropUselessCopyRules(choice: Choice): Choice {
+function dropUselessCopyRules(choice: Choice): Choice {
   const withCritical = {
     ...choice,
     criticalRanks: choice.criticalRanks.filter((rank) =>
@@ -352,7 +352,7 @@ function dropUselessInversions(choice: Choice): Choice {
 /**
  * Turns off each reversed suit that a change left with nothing to change, which the server refuses.
  */
-export function dropUselessReversals(choice: Choice): Choice {
+function dropUselessReversals(choice: Choice): Choice {
   let current = choice;
   for (const id of getFlaggedSuitIds(choice, suitFlagSchema.enum.rev)) {
     if (getUselessReverseReason(choice, id) !== undefined) {
