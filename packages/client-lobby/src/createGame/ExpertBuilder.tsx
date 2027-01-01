@@ -281,7 +281,14 @@ export function ExpertBuilder({
                     <button
                       aria-label={`Remove a copy of rank ${card.rank}`}
                       className={BUTTON}
-                      disabled={card.copies === 0}
+                      disabled={
+                        card.copies === 0
+                        || (card.copies === 1
+                          && rules.cards.every(
+                            (other) =>
+                              other.rank === card.rank || other.copies === 0,
+                          ))
+                      }
                       onClick={() => {
                         choose(
                           setExpertCard(choice, index, card.rank, {
