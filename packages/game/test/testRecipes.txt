@@ -1,10 +1,7 @@
 r-y-g-b-p-t
 r-y-g-b
 r-y-g
-r-y-g-b-bk
-r-y-g-b-p-br
 r-y-nu
-r-y-g-b-p-or
 r-y-or
 r-y-g-b-or.dark
 r-y-g-b-bk-or.dark
@@ -49,7 +46,6 @@ tomato-mahogany-peach-bk-ra
 ruby-geas-pi
 r-y-g-b.rev-p.rev
 r-y-g-b-p_starved_alt_cb_nb
-r-y-g-b-p-pi
 r-y-g-ra
 r-y-g-b-p-t_1ra
 r-y-g-b-p-ra_4crit

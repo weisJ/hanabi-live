@@ -63,11 +63,19 @@ test("the curated five-suit Dual-Color deck puts Cardinal last", () => {
   );
 });
 
-test("curates both five-suit and six-suit Rainbow", () => {
-  const specialSuits = CURATED_VARIANT_GROUPS.find(
+test("curates every special suit in both sizes, in consecutive groups", () => {
+  const specialSuitsIndex = CURATED_VARIANT_GROUPS.findIndex(
     ({ label }) => label === "Special suits",
   );
-  expect(specialSuits?.recipes).toContain("r-y-g-b-ra");
-  expect(specialSuits?.recipes).toContain("r-y-g-b-p-ra");
+  expect(specialSuitsIndex).toBeGreaterThanOrEqual(0);
+  const five = CURATED_VARIANT_GROUPS[specialSuitsIndex]!;
+  const six = CURATED_VARIANT_GROUPS[specialSuitsIndex + 1]!;
+  expect(six.label).toBe("Special suits (6 suits)");
+  expect(six.showSuitColor).toBe(true);
+  expect(five.recipes).toContain("r-y-g-b-bk");
+  expect(five.recipes).toContain("r-y-g-b-ra");
+  expect(six.recipes).toEqual(
+    five.recipes.map((recipe) => recipe.replace(/^r-y-g-b-/u, "r-y-g-b-p-")),
+  );
   expect(getRecipeName("r-y-g-b-p-ra")).toBe("Rainbow (6 Suits)");
 });

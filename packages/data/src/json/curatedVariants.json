@@ -7,9 +7,8 @@
     "label": "Special suits",
     "showSuitColor": true,
     "recipes": [
-      "r-y-g-b-p-bk",
+      "r-y-g-b-bk",
       "r-y-g-b-ra",
-      "r-y-g-b-p-ra",
       "r-y-g-b-pi",
       "r-y-g-b-wh",
       "r-y-g-b-br",
@@ -19,6 +18,23 @@
       "r-y-g-b-whpi",
       "r-y-g-b-pr",
       "r-y-g-b-or"
+    ]
+  },
+  {
+    "label": "Special suits (6 suits)",
+    "showSuitColor": true,
+    "recipes": [
+      "r-y-g-b-p-bk",
+      "r-y-g-b-p-ra",
+      "r-y-g-b-p-pi",
+      "r-y-g-b-p-wh",
+      "r-y-g-b-p-br",
+      "r-y-g-b-p-om",
+      "r-y-g-b-p-nu",
+      "r-y-g-b-p-brra",
+      "r-y-g-b-p-whpi",
+      "r-y-g-b-p-pr",
+      "r-y-g-b-p-or"
     ]
   },
   {
