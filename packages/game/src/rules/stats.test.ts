@@ -22,6 +22,42 @@ const CARDS_PER_HAND_4_PLAYER = MAX_NORMAL_HAND_SIZE - 1;
 const CARDS_PER_HAND_2_PLAYER_ONE_EXTRA = CARDS_PER_HAND_2_PLAYER + 1;
 const CARDS_PER_HAND_2_PLAYER_ONE_LESS = CARDS_PER_HAND_2_PLAYER - 1;
 
+test("counts expert hint plays before the final round, including partial stacks", () => {
+  // Seven plays fit before the final round. The first stack gives hints at 1 and 2; the second
+  // gives one at 5. All three are usable.
+  expect(
+    getCluesStillUsable(
+      0,
+      [0, 0],
+      [5, 5],
+      5,
+      8,
+      3,
+      1,
+      1,
+      0,
+      [5, 5],
+      [[1, 2], [5]],
+    ),
+  ).toBe(3);
+  // Only rank 2 remains attainable in the first stack; its rank 1 hint is already spent.
+  expect(
+    getCluesStillUsable(
+      1,
+      [1, 0],
+      [2, 5],
+      5,
+      3,
+      3,
+      1,
+      1,
+      0,
+      [5, 5],
+      [[1, 2], []],
+    ),
+  ).toBe(1);
+});
+
 describe("getStartingPace", () => {
   test.each([
     ["2-player No Variant", 2, CARDS_PER_HAND_2_PLAYER, DEFAULT_VARIANT, 17],

@@ -8,6 +8,7 @@ import {
   COLORS_MAP,
   DEFAULT_CARD_RANKS,
   MAX_DECK_SIZE,
+  MAX_RANK,
   MAX_SUITS,
 } from "@hanabi-live/game";
 import { useId, useState } from "react";
@@ -338,6 +339,34 @@ export function ExpertBuilder({
                       htmlFor={`${checkboxId}-${card.rank}`}
                     >
                       Inverted
+                    </label>
+                  </div>
+                  <div className="tw:relative tw:inline-flex tw:h-[28px] tw:shrink-0 tw:items-center tw:text-sm">
+                    <input
+                      checked={card.givesClue ?? card.rank === MAX_RANK}
+                      className="tw:absolute tw:m-0"
+                      id={`${checkboxId}-${card.rank}-clue`}
+                      onChange={(event) => {
+                        const defaultGivesClue = card.rank === MAX_RANK;
+                        choose(
+                          setExpertCard(choice, index, card.rank, {
+                            givesClue:
+                              event.target.checked === defaultGivesClue
+                                ? undefined
+                                : event.target.checked,
+                          }),
+                        );
+                      }}
+                      type="checkbox"
+                    />
+                    <label
+                      className="tw:m-0 tw:whitespace-nowrap tw:leading-[1.8em]"
+                      htmlFor={`${checkboxId}-${card.rank}-clue`}
+                      ref={tooltipRef(
+                        "Gives back a hint when this card is played successfully. A + in the name toggles the default: off for ranks 1-4, on for rank 5.",
+                      )}
+                    >
+                      Gives a hint
                     </label>
                   </div>
                 </div>

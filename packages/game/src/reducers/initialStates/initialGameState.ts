@@ -9,12 +9,16 @@ import { getCardStatusMap } from "../../rules/card.ts";
 import {
   getAdjustedClueTokens,
   getDiscardClueTokenValue,
+  getExpertCluePlayPositions,
   getSuitCompleteClueTokenValue,
   getUnadjustedClueTokens,
 } from "../../rules/clueTokens.ts";
 import { getStartingDeckSize, getTotalCardsInDeck } from "../../rules/deck.ts";
 import { getCardsPerHand } from "../../rules/hand.ts";
-import { getInitialStackDirection } from "../../rules/playStacks.ts";
+import {
+  getInitialStackDirection,
+  getStackSize,
+} from "../../rules/playStacks.ts";
 import {
   getCluesStillUsableNotRounded,
   getMaxScorePerStack,
@@ -105,6 +109,8 @@ export function getInitialGameState(metadata: GameMetadata): GameState {
     discardClueTokenValue,
     suitCompleteClueTokenValue,
     currentClues,
+    stackSizes: variant.suits.map((_suit, index) => getStackSize(variant, index)),
+    cluePlayPositions: getExpertCluePlayPositions(variant),
   });
   const cluesStillUsable = roundCluesStillUsable(cluesStillUsableNotRounded);
 

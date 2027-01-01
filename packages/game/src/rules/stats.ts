@@ -25,6 +25,7 @@ import {
 import { isCardClued, isCardInPlayerHand } from "./cardState.ts";
 import {
   getDiscardClueTokenValue,
+  getExpertCluePlayPositions,
   getSuitCompleteClueTokenValue,
 } from "./clueTokens.ts";
 import type { CardCounts } from "./deck.ts";
@@ -245,6 +246,7 @@ interface CluesStillUsableOptions {
   readonly suitCompleteClueTokenValue: number;
   readonly currentClues: number;
   readonly stackSizes?: readonly number[];
+  readonly cluePlayPositions?: ReadonlyArray<readonly number[]>;
 }
 
 /**
@@ -262,6 +264,7 @@ export function getCluesStillUsableNotRounded({
   suitCompleteClueTokenValue,
   currentClues,
   stackSizes,
+  cluePlayPositions,
 }: CluesStillUsableOptions): number | undefined {
   if (scorePerStack.length !== maxScorePerStack.length) {
     throw new Error(
@@ -302,6 +305,36 @@ export function getCluesStillUsableNotRounded({
     const minPlaysBeforeFinalRound =
       getMaxPlays(missingScore, deckSize, endGameLength)
       - playsDuringFinalRound;
+    if (cluePlayPositions !== undefined) {
+      // Choose a prefix of each stack to recover the most hints within the available plays.
+      let best = newArray(minPlaysBeforeFinalRound + 1, 0);
+      for (const [suitIndex, positions] of cluePlayPositions.entries()) {
+        const stackScore = scorePerStack[suitIndex] ?? 0;
+        const stackMax = maxScorePerStack[suitIndex] ?? 0;
+        const pending = positions.filter(
+          (position) => position > stackScore && position <= stackMax,
+        );
+        const previous = best;
+        best = previous.map((value, budget) => {
+          let result = value;
+          for (const [index, position] of pending.entries()) {
+            const cost = position - stackScore;
+            if (cost <= budget) {
+              result = Math.max(
+                result,
+                (previous[budget - cost] ?? 0) + index + 1,
+              );
+            }
+          }
+          return result;
+        });
+      }
+      return (
+        cluesFromDiscards
+        + (best.at(-1) ?? 0) * suitCompleteClueTokenValue
+        + currentClues
+      );
+    }
     const missingCardsPerCompletableSuit: number[] = [];
 
     for (const [suitIndex, stackScore] of scorePerStack.entries()) {
@@ -384,6 +417,7 @@ export function getStartingCluesUsable(
     suitCompleteClueTokenValue,
     currentClues: MAX_CLUES,
     stackSizes: maxScorePerStack,
+    cluePlayPositions: getExpertCluePlayPositions(variant),
   });
   assertDefined(
     startingClues,

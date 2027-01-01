@@ -6,6 +6,8 @@ import { getNameRecipe, getRecipeName } from "./recipeName.ts";
 describe("getRecipeName", () => {
   test.each([
     ["Expert r[R]", "Expert r"],
+    ["Expert r[||1+,5+]", "Expert r[||1+,5+]"],
+    ["Expert r[||3x1!+]", "Expert r[||3x1!+]"],
     [
       "Expert r-y-g-b-p-ra[BP||1:,2:YG,3:GB,5:RP]",
       "Expert r-y-g-b-p-ra[||1:,2:YG,3:GB,4:BP,5:RP]",
@@ -33,6 +35,17 @@ describe("getRecipeName", () => {
     }
     expect(getRecipeName(recipe)).toBe(canonical);
     expect(getNameRecipe(canonical)).toBe(recipe);
+  });
+
+  test("uses plus to toggle hint recovery from the rank default", () => {
+    const recipe = getNameRecipe("Expert r[||1+,5+]");
+    if (recipe === undefined) {
+      throw new Error("Missing expert recipe.");
+    }
+    const cards = parseRecipe(recipe).expert?.suits[0]?.cards;
+    expect(cards?.[0]?.givesClue).toBe(true);
+    expect(cards?.[4]?.givesClue).toBe(false);
+    expect(cards?.[1]?.givesClue).toBeUndefined();
   });
 
   test("keeps every card setting in an expert name", () => {
