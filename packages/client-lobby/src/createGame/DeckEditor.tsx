@@ -812,16 +812,25 @@ function SuitMenu({
           choose(toggleSuitFlag(choice, id, suitFlagSchema.enum.inv));
         }}
       />
-      <div className="tw:flex tw:gap-[0.4em]">
+      <div className="tw:flex tw:gap-[0.5em]">
         {([-1, 1] as const).map((direction) => (
           <button
-            type="button"
-            className="button small"
-            key={direction}
+            className="tw:inline-flex tw:min-h-[2.5em] tw:flex-1 tw:cursor-pointer tw:items-center tw:justify-center tw:gap-[0.5em] tw:rounded-[0.4em] tw:border tw:border-solid tw:border-border tw:bg-surface tw:px-[0.7em] tw:py-[0.4em] tw:text-text tw:enabled:hover:border-green tw:enabled:hover:text-green tw:disabled:cursor-not-allowed tw:disabled:opacity-40"
             disabled={moveSuit(choice, id, direction) === choice}
-            onClick={() => choose(moveSuit(choice, id, direction))}
+            key={direction}
+            onClick={() => {
+              onClose(false);
+              choose(moveSuit(choice, id, direction));
+            }}
+            type="button"
           >
+            {direction === -1 && (
+              <i aria-hidden className="fas fa-arrow-left" />
+            )}
             Move {direction === -1 ? "left" : "right"}
+            {direction === 1 && (
+              <i aria-hidden className="fas fa-arrow-right" />
+            )}
           </button>
         ))}
       </div>
