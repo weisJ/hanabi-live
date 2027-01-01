@@ -20,6 +20,7 @@ import {
   getSuitAbbreviationForVariant,
   getSuitAbbreviations,
 } from "../abbreviations.ts";
+import { getCardCornerColors } from "../cardCornerColors.ts";
 import { getDeceptiveRank } from "../rankLabelColors.ts";
 import { showsInvertedSign } from "../variantDrawing.ts";
 import type { Card3dArt, Card3dPose } from "./card3d.ts";
@@ -489,6 +490,7 @@ export function CardFace({
   const colorblindMode = useColorblindMode();
   const suit = suitIndex === undefined ? undefined : variant.suits[suitIndex];
   const faceColors = getFaceColors(variant, suit, rank, colorblindMode);
+  const cornerColors = suit === undefined ? [] : getCardCornerColors(variant, suit, rank);
   // A card of known rank and unknown suit shows a question mark for its suit, as on the classic
   // screen.
   let suitLetter: string | undefined;
@@ -726,8 +728,8 @@ export function CardFace({
           borderRadius: cornerRadius,
         }}
       />
-      {suit !== undefined && suit.clueColors.length > 1 && (
-        <DualColorTriangles colors={suit.clueColors} width={width} />
+      {!showsBack && cornerColors.length > 0 && (
+        <DualColorTriangles colors={cornerColors} width={width} />
       )}
 
       {arrow !== undefined && suit !== undefined && (
