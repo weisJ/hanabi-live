@@ -1,299 +1,386 @@
-import { Pip } from "@hanabi-live/client-core/cardArt/Pip.tsx";
 import { getCardBackgroundCss } from "@hanabi-live/client-core/cardArt/suitGradient.ts";
+import { useAppSelector } from "@hanabi-live/client-core/store.ts";
 import { tooltipRef } from "@hanabi-live/client-core/tooltipRef.ts";
-import type { ExpertCard } from "@hanabi-live/game";
-import { MAX_DECK_SIZE, MAX_SUITS } from "@hanabi-live/game";
+import { useWindowSize } from "@hanabi-live/client-core/useWindowSize.ts";
+import { CardFace } from "@hanabi-live/client-game/newUi/Card.tsx";
+import type { ExpertCard, SuitIndex } from "@hanabi-live/game";
+import {
+  COLORS_MAP,
+  DEFAULT_CARD_RANKS,
+  MAX_DECK_SIZE,
+  MAX_SUITS,
+} from "@hanabi-live/game";
 import { useId, useState } from "react";
-import { SuitDot } from "./SuitDot.tsx";
+import type { BuilderDragPreview } from "./BuilderSuitDeck.tsx";
+import {
+  BuilderDragCard,
+  ExpertSuitDeck,
+  getBuilderPreviewOffset,
+} from "./BuilderSuitDeck.tsx";
 import type { Choice } from "./variantBuilder.ts";
 import {
   addExpertSuit,
+  getDeckSuitIds,
   getDeckVariant,
   getIncompleteReason,
   getParts,
   isExpertAppearanceUsed,
   moveExpertRank,
+  moveExpertRankTo,
   moveExpertSuit,
+  moveExpertSuitTo,
   removeExpertSuit,
   setExpertAppearance,
   setExpertCard,
 } from "./variantBuilder.ts";
 
 const BUTTON =
-  "tw:cursor-pointer tw:rounded-md tw:border tw:border-solid tw:border-border tw:bg-surface tw:px-2 tw:py-1 tw:text-text tw:enabled:hover:border-green tw:disabled:cursor-not-allowed tw:disabled:opacity-40";
+  "tw:inline-flex tw:h-[28px] tw:box-border tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border tw:border-solid tw:border-border tw:bg-surface tw:px-2 tw:py-1 tw:text-text tw:enabled:hover:border-green tw:disabled:cursor-not-allowed tw:disabled:opacity-40";
+const PILL = `${BUTTON} tw:inline-flex tw:shrink-0 tw:items-center tw:gap-[0.4em] tw:rounded-full tw:whitespace-nowrap tw:text-[0.9em] tw:leading-normal`;
+const CARD_WIDTH = 112;
+const MOBILE_EDITOR_MAX_WIDTH = 600;
 
 /** A selected suit's full card rules, with appearance kept separate from gameplay. */
 export function ExpertBuilder({
   choice,
   choose,
+  nameField,
 }: {
   readonly choice: Choice;
   readonly choose: (choice: Choice) => void;
+  readonly nameField: React.ReactNode;
 }): React.JSX.Element | null {
   const checkboxId = useId();
-  const [selected, setSelected] = useState(0);
+  const windowSize = useWindowSize();
+  const [suitCardWidth, setSuitCardWidth] = useState<number>();
+  const mobile = windowSize.width <= MOBILE_EDITOR_MAX_WIDTH;
+  const cardWidth = mobile ? (suitCardWidth ?? CARD_WIDTH) : CARD_WIDTH;
+  const colorblindMode = useAppSelector(
+    (state) => state.session.settings.colorblindMode,
+  );
+  const reducedMotion = useAppSelector(
+    (state) => state.session.settings.reducedMotion,
+  );
+  const [selectedId, setSelectedId] = useState<string>();
   const [picker, setPicker] = useState<"add" | "appearance">();
+  const [rankPreview, setRankPreview] = useState<BuilderDragPreview>();
   const { expert } = choice;
   if (expert === undefined) {
     return null;
   }
-  const index = Math.min(selected, choice.suits.length - 1);
+  const ids = getDeckSuitIds(choice);
+  const selectedIndex = selectedId === undefined ? -1 : ids.indexOf(selectedId);
+  const index = Math.max(0, selectedIndex);
   const variant = getDeckVariant(choice, "Expert preview");
   const suit = variant.suits[index];
   const rules = expert.suits[index];
-  if (suit === undefined || rules === undefined) {
+  const currentId = ids[index];
+  if (suit === undefined || rules === undefined || currentId === undefined) {
     return null;
   }
   const total = expert.suits
     .flatMap((item) => item.cards)
     .reduce((sum, card) => sum + card.copies, 0);
+
+  const suitPicker =
+    picker === undefined ? undefined : (
+      <SuitPicker
+        choice={choice}
+        except={picker === "appearance" ? index : undefined}
+        onClose={() => {
+          setPicker(undefined);
+        }}
+        onPick={(id) => {
+          choose(
+            picker === "add"
+              ? addExpertSuit(choice, id)
+              : setExpertAppearance(choice, index, id),
+          );
+          setSelectedId(id);
+          setPicker(undefined);
+        }}
+      />
+    );
+
   return (
     <div
       className="tw:flex tw:min-w-0 tw:flex-col tw:gap-3"
       data-expert-builder
     >
-      <div
-        aria-label="Expert suits"
-        className="tw:flex tw:flex-wrap tw:items-start tw:gap-2"
+      <ExpertSuitDeck
+        ids={ids}
+        onCardWidthChange={setSuitCardWidth}
+        onDrop={(id, destination) => {
+          setSelectedId(currentId);
+          choose(moveExpertSuitTo(choice, ids.indexOf(id), destination));
+        }}
+        onSelect={(id) => {
+          setSelectedId(id);
+          setPicker(undefined);
+          setRankPreview(undefined);
+        }}
+        selectedId={currentId}
+        variant={variant}
       >
-        {variant.suits.map((item, i) => (
-          <button
-            aria-label={`Edit ${item.displayName}`}
-            aria-pressed={i === index}
-            className={`${BUTTON} tw:flex tw:w-[56px] tw:flex-col tw:items-center tw:gap-1 ${i === index ? "tw:outline-2 tw:outline-green tw:outline-solid" : ""}`}
-            key={choice.suits[i]?.id}
-            onClick={() => {
-              setSelected(i);
-              setPicker(undefined);
-            }}
-            type="button"
-          >
-            <span
-              className="tw:flex tw:h-[64px] tw:w-[40px] tw:items-center tw:justify-center tw:rounded-md"
-              style={{ background: getCardBackgroundCss(item) }}
-            >
-              <Pip
-                fill="white"
-                shadow
-                size={30}
-                suit={item}
-                variant={variant}
-              />
-            </span>
-            <span className="tw:w-full tw:wrap-break-word tw:text-xs">
-              {item.displayName}
-            </span>
-          </button>
-        ))}
         <button
           aria-expanded={picker === "add"}
           aria-label="Add a suit"
-          className={`${BUTTON} tw:flex tw:h-[88px] tw:w-[56px] tw:items-center tw:justify-center tw:border-dashed tw:text-3xl`}
+          className={`${BUTTON} tw:flex tw:items-center tw:justify-center tw:border-dashed tw:text-[2em] tw:leading-none`}
           disabled={choice.suits.length >= MAX_SUITS}
           onClick={() => {
             setPicker(picker === "add" ? undefined : "add");
+          }}
+          style={{
+            width: "var(--builder-deck-card-width)",
+            height: "var(--builder-deck-card-height)",
           }}
           type="button"
         >
           +
         </button>
+      </ExpertSuitDeck>
+      <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-[0.15em]">
+        {nameField}
       </div>
+      {picker === "add" && suitPicker}
       <section
         aria-label={`Expert rules for ${suit.displayName}`}
         className="tw:scroll-mt-20 tw:flex tw:min-w-0 tw:flex-col tw:gap-3 tw:rounded-lg tw:border tw:border-solid tw:border-border tw:bg-surface-sunken tw:p-3"
         data-expert-rules
       >
-        <strong>{suit.displayName}</strong>
-        <div className="tw:flex tw:flex-wrap tw:gap-2">
-          {([-1, 1] as const).map((direction) => (
-            <button
-              aria-label={`Move suit ${direction === -1 ? "left" : "right"}`}
-              className={BUTTON}
-              disabled={
-                index + direction < 0
-                || index + direction >= choice.suits.length
-              }
-              key={direction}
-              onClick={() => {
-                choose(moveExpertSuit(choice, index, direction));
-                setSelected(index + direction);
-              }}
-              type="button"
-            >
-              {direction === -1 ? "\u{2190}" : "\u{2192}"}
-            </button>
-          ))}
-          <button
-            className={BUTTON}
-            disabled={choice.suits.length === 1}
-            onClick={() => {
-              choose(removeExpertSuit(choice, index));
-              setSelected(Math.max(0, index - 1));
-            }}
-            type="button"
-          >
-            Remove
-          </button>
-          <button
-            aria-expanded={picker === "appearance"}
-            className={BUTTON}
+        <div
+          className="tw:flex tw:flex-wrap tw:items-center tw:gap-2"
+          data-expert-button-row
+        >
+          <ColorPill
+            background={getCardBackgroundCss(suit)}
+            expanded={picker === "appearance"}
+            label={suit.displayName}
+            name={`Change appearance of ${suit.displayName}`}
             onClick={() => {
               setPicker(picker === "appearance" ? undefined : "appearance");
             }}
-            ref={tooltipRef(
-              "Changes only the suit's name and appearance. Card counts, play order, inversion, and clue matches stay the same.",
-            )}
-            type="button"
-          >
-            Appearance: {suit.displayName}
-          </button>
-        </div>
-        {picker !== undefined && (
-          <SuitPicker
-            choice={choice}
-            except={picker === "appearance" ? index : undefined}
-            onClose={() => {
-              setPicker(undefined);
-            }}
-            onPick={(id) => {
-              if (picker === "add") {
-                choose(addExpertSuit(choice, id));
-                setSelected(choice.suits.length);
-              } else {
-                choose(setExpertAppearance(choice, index, id));
-              }
-              setPicker(undefined);
-            }}
+            tooltip="Changes only the suit's name and appearance. Card counts, play order, inversion, and clue matches stay the same."
           />
-        )}
+          <div className="tw:flex tw:items-center tw:gap-2">
+            {([-1, 1] as const).map((direction) => (
+              <button
+                aria-label={`Move suit ${direction === -1 ? "left" : "right"}`}
+                className={BUTTON}
+                disabled={
+                  index + direction < 0
+                  || index + direction >= choice.suits.length
+                }
+                key={direction}
+                onClick={() => {
+                  setSelectedId(currentId);
+                  choose(moveExpertSuit(choice, index, direction));
+                }}
+                type="button"
+              >
+                {direction === -1 ? "\u{2190}" : "\u{2192}"}
+              </button>
+            ))}
+            <button
+              className={BUTTON}
+              disabled={choice.suits.length === 1}
+              onClick={() => {
+                choose(removeExpertSuit(choice, index));
+                setSelectedId(ids[Math.max(0, index - 1)]);
+              }}
+              type="button"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+        {picker === "appearance" && suitPicker}
         <p className="tw:m-0 tw:text-sm tw:text-text-label">
           Cards play in this order. Cards with zero copies are skipped.
         </p>
-        <div className="tw:grid tw:min-w-0 tw:grid-cols-2 tw:gap-3 tw:sm:grid-cols-3 tw:lg:grid-cols-5">
+        <div
+          className="tw:flex tw:min-w-0 tw:flex-col tw:gap-3"
+          data-builder-drag-list
+          data-expert-ranks
+        >
           {rules.cards.map((card, position) => (
             <div
-              className="tw:flex tw:min-w-0 tw:flex-col tw:gap-2 tw:rounded-md tw:border tw:border-solid tw:border-border tw:p-2"
+              className="tw:flex tw:min-w-0 tw:items-start tw:gap-2 tw:rounded-md tw:border tw:border-solid tw:border-border tw:p-2"
+              data-expert-rank={card.rank}
               key={card.rank}
             >
-              <div className="tw:flex tw:items-center tw:justify-center tw:gap-2">
+              <div
+                className={`tw:grid tw:shrink-0 tw:gap-2 ${mobile ? "tw:grid-cols-1 tw:justify-items-center" : "tw:grid-cols-[auto_auto] tw:grid-rows-[auto_1fr_auto] tw:items-start"}`}
+                data-expert-rank-preview
+              >
                 <button
                   aria-label={`Move rank ${card.rank} earlier`}
-                  className={BUTTON}
+                  className={`${BUTTON} ${mobile ? "" : "tw:col-start-1 tw:row-start-1"}`}
                   disabled={position === 0}
                   onClick={() => {
                     choose(moveExpertRank(choice, index, position, -1));
                   }}
                   type="button"
                 >
-                  &larr;
+                  {"\u{2191}"}
                 </button>
+                <div
+                  className={`tw:flex tw:shrink-0 ${mobile ? "" : "tw:col-start-2 tw:row-span-3 tw:row-start-1"}`}
+                  style={{ opacity: card.copies === 0 ? 0.35 : 1 }}
+                >
+                  <BuilderDragCard
+                    cardWidth={cardWidth}
+                    dropTarget={rankPreview?.target === position}
+                    index={position}
+                    name={`Drag rank ${card.rank} to change play order`}
+                    onDrop={(destination) => {
+                      choose(
+                        moveExpertRankTo(choice, index, position, destination),
+                      );
+                    }}
+                    onPreview={setRankPreview}
+                    previewOffset={getBuilderPreviewOffset(
+                      rankPreview,
+                      position,
+                    )}
+                  >
+                    <CardFace
+                      colorblindMode={colorblindMode}
+                      rank={card.rank}
+                      reducedMotion={reducedMotion}
+                      suitIndex={index as SuitIndex}
+                      variant={variant}
+                      width={cardWidth}
+                    />
+                  </BuilderDragCard>
+                </div>
                 <button
                   aria-label={`Move rank ${card.rank} later`}
-                  className={BUTTON}
+                  className={`${BUTTON} ${mobile ? "" : "tw:col-start-1 tw:row-start-3"}`}
                   disabled={position === rules.cards.length - 1}
                   onClick={() => {
                     choose(moveExpertRank(choice, index, position, 1));
                   }}
                   type="button"
                 >
-                  &rarr;
+                  {"\u{2193}"}
                 </button>
               </div>
               <div
-                aria-label={`Rank ${card.rank}`}
-                className="tw:relative tw:mx-auto tw:flex tw:h-[88px] tw:w-[64px] tw:items-center tw:justify-center tw:rounded-lg tw:text-[24px] tw:font-bold tw:text-white tw:shadow-md"
-                style={{ background: getCardBackgroundCss(suit) }}
+                className="tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:gap-2"
+                data-expert-rank-controls
               >
-                <span className="tw:absolute tw:top-1 tw:left-2">
-                  {card.rank}
-                </span>
-                <Pip
-                  fill="white"
-                  shadow
-                  size={38}
-                  suit={suit}
-                  variant={variant}
-                />
-              </div>
-              <div
-                aria-label={`Copies of rank ${card.rank}`}
-                className="tw:flex tw:items-center tw:justify-center tw:gap-2"
-              >
-                <button
-                  aria-label={`Remove a copy of rank ${card.rank}`}
-                  className={BUTTON}
-                  disabled={card.copies === 0}
-                  onClick={() => {
-                    choose(
-                      setExpertCard(choice, index, card.rank, {
-                        copies: card.copies - 1,
-                      }),
-                    );
-                  }}
-                  type="button"
+                <div
+                  className={`tw:flex tw:flex-wrap tw:items-center ${mobile ? "tw:gap-2" : "tw:gap-x-6 tw:gap-y-2"}`}
                 >
-                  &minus;
-                </button>
-                <output className="tw:min-w-5 tw:text-center">
-                  {card.copies}
-                </output>
-                <button
-                  aria-label={`Add a copy of rank ${card.rank}`}
-                  className={BUTTON}
-                  disabled={total >= MAX_DECK_SIZE}
-                  onClick={() => {
+                  <div
+                    aria-label={`Copies of rank ${card.rank}`}
+                    className="tw:flex tw:items-center tw:justify-center tw:gap-2"
+                    data-expert-button-row
+                  >
+                    <button
+                      aria-label={`Remove a copy of rank ${card.rank}`}
+                      className={BUTTON}
+                      disabled={card.copies === 0}
+                      onClick={() => {
+                        choose(
+                          setExpertCard(choice, index, card.rank, {
+                            copies: card.copies - 1,
+                          }),
+                        );
+                      }}
+                      type="button"
+                    >
+                      &minus;
+                    </button>
+                    <output className="tw:min-w-5 tw:text-center">
+                      {card.copies}
+                    </output>
+                    <button
+                      aria-label={`Add a copy of rank ${card.rank}`}
+                      className={BUTTON}
+                      disabled={total >= MAX_DECK_SIZE}
+                      onClick={() => {
+                        choose(
+                          setExpertCard(choice, index, card.rank, {
+                            copies: card.copies + 1,
+                          }),
+                        );
+                      }}
+                      type="button"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <div className="tw:relative tw:inline-flex tw:h-[28px] tw:shrink-0 tw:items-center tw:text-sm">
+                    <input
+                      checked={card.inverted}
+                      className="tw:absolute tw:m-0"
+                      id={`${checkboxId}-${card.rank}`}
+                      onChange={(event) => {
+                        choose(
+                          setExpertCard(choice, index, card.rank, {
+                            inverted: event.target.checked,
+                          }),
+                        );
+                      }}
+                      type="checkbox"
+                    />
+                    <label
+                      className="tw:m-0 tw:whitespace-nowrap tw:leading-[1.8em]"
+                      htmlFor={`${checkboxId}-${card.rank}`}
+                    >
+                      Inverted
+                    </label>
+                  </div>
+                </div>
+                <ColorClues
+                  card={card}
+                  options={[...COLORS_MAP.keys()]}
+                  update={(values) => {
                     choose(
                       setExpertCard(choice, index, card.rank, {
-                        copies: card.copies + 1,
+                        clueColors: values,
                       }),
                     );
                   }}
-                  type="button"
-                >
-                  +
-                </button>
-              </div>
-              <div className="tw:text-xs">
-                <input
-                  checked={card.inverted}
-                  id={`${checkboxId}-${card.rank}`}
-                  onChange={(event) => {
-                    choose(
-                      setExpertCard(choice, index, card.rank, {
-                        inverted: event.target.checked,
-                      }),
-                    );
-                  }}
-                  type="checkbox"
                 />
-                <label htmlFor={`${checkboxId}-${card.rank}`}>Inverted</label>
+                <div className="tw:flex tw:flex-col tw:gap-1">
+                  <span className="tw:text-xs tw:text-text-label">
+                    Rank clue
+                  </span>
+                  <div
+                    aria-label={`Rank clues that touch rank ${card.rank}`}
+                    className="tw:flex tw:w-fit tw:max-w-full tw:overflow-hidden tw:rounded-md tw:border tw:border-solid tw:border-border"
+                    data-expert-button-row
+                    role="group"
+                  >
+                    {DEFAULT_CARD_RANKS.map((rank) => (
+                      <button
+                        aria-label={`Rank ${rank} clue touches rank ${card.rank}`}
+                        aria-pressed={card.clueRanks.includes(rank)}
+                        className={`tw:h-[28px] tw:w-[28px] tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:border-0 tw:border-r tw:border-solid tw:border-border tw:px-0 tw:py-0 tw:font-semibold tw:last:border-r-0 ${card.clueRanks.includes(rank) ? "tw:bg-green tw:text-text-on-accent" : "tw:bg-surface tw:text-text tw:hover:bg-surface-sunken"}`}
+                        key={rank}
+                        onClick={() => {
+                          const clueRanks = card.clueRanks.includes(rank)
+                            ? card.clueRanks.filter((value) => value !== rank)
+                            : [...card.clueRanks, rank].toSorted(
+                                (a, b) => a - b,
+                              );
+                          choose(
+                            setExpertCard(choice, index, card.rank, {
+                              clueRanks,
+                            }),
+                          );
+                        }}
+                        type="button"
+                      >
+                        {rank}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <CluePills
-                card={card}
-                kind="color"
-                options={expert.clueColors}
-                update={(values) => {
-                  choose(
-                    setExpertCard(choice, index, card.rank, {
-                      clueColors: values,
-                    }),
-                  );
-                }}
-              />
-              <CluePills
-                card={card}
-                kind="number"
-                options={expert.clueRanks.map(String)}
-                update={(values) => {
-                  choose(
-                    setExpertCard(choice, index, card.rank, {
-                      clueRanks: expert.clueRanks.filter((rank) =>
-                        values.includes(String(rank)),
-                      ),
-                    }),
-                  );
-                }}
-              />
             </div>
           ))}
         </div>
@@ -304,6 +391,47 @@ export function ExpertBuilder({
         </p>
       )}
     </div>
+  );
+}
+
+/** One pill style for suit appearances and the color clues that touch a card. */
+function ColorPill({
+  background,
+  disabled = false,
+  expanded,
+  label,
+  name,
+  onClick,
+  remove = false,
+  tooltip,
+}: {
+  readonly background: string | undefined;
+  readonly disabled?: boolean;
+  readonly expanded?: boolean;
+  readonly label: string;
+  readonly name?: string;
+  readonly onClick: () => void;
+  readonly remove?: boolean;
+  readonly tooltip?: string;
+}): React.JSX.Element {
+  return (
+    <button
+      aria-expanded={expanded}
+      aria-label={name}
+      className={PILL}
+      disabled={disabled}
+      onClick={onClick}
+      ref={tooltipRef(tooltip)}
+      type="button"
+    >
+      <span
+        aria-hidden
+        className="tw:size-[0.8em] tw:shrink-0 tw:rounded-full tw:border tw:border-solid tw:border-black/40"
+        style={{ background }}
+      />
+      {label}
+      {remove && <span aria-hidden>&times;</span>}
+    </button>
   );
 }
 
@@ -368,23 +496,20 @@ function SuitPicker({
               {label}
             </span>
             {parts.map(({ id, suit }) => (
-              <button
-                className={`${BUTTON} tw:inline-flex tw:items-center tw:gap-1 tw:rounded-full tw:text-sm`}
+              <ColorPill
+                background={getCardBackgroundCss(suit)}
                 disabled={isExpertAppearanceUsed(choice, id, except)}
                 key={id}
+                label={suit.displayName}
                 onClick={() => {
                   onPick(id);
                 }}
-                ref={tooltipRef(
+                tooltip={
                   isExpertAppearanceUsed(choice, id, except)
                     ? "This suit's appearance is already in the deck."
-                    : undefined,
-                )}
-                type="button"
-              >
-                <SuitDot size="tw:size-[0.8em]" suit={suit} />
-                {suit.displayName}
-              </button>
+                    : undefined
+                }
+              />
             ))}
           </div>
         );
@@ -393,49 +518,42 @@ function SuitPicker({
   );
 }
 
-function CluePills({
+function ColorClues({
   card,
-  kind,
   options,
   update,
 }: {
   readonly card: ExpertCard;
-  readonly kind: "color" | "number";
   readonly options: readonly string[];
   readonly update: (values: readonly string[]) => void;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
-  const values =
-    kind === "color" ? card.clueColors : card.clueRanks.map(String);
   return (
-    <div className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-1">
+    <div
+      className="tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-1"
+      data-expert-button-row
+    >
       <span className="tw:w-full tw:text-xs tw:text-text-label">
-        {kind === "color" ? "Color clues" : "Number clues"}
+        Color clue
       </span>
-      {values.map((value) => (
-        <span
-          className="tw:inline-flex tw:max-w-full tw:items-center tw:gap-1 tw:rounded-full tw:border tw:border-solid tw:border-border tw:bg-surface tw:px-2 tw:text-xs"
+      {card.clueColors.map((value) => (
+        <ColorPill
+          background={COLORS_MAP.get(value)?.fill}
           key={value}
-        >
-          <span className="tw:wrap-break-word">{value}</span>
-          <button
-            aria-label={`Remove ${kind} clue ${value} from rank ${card.rank}`}
-            className="tw:cursor-pointer tw:border-0 tw:bg-transparent tw:p-1 tw:text-text"
-            onClick={() => {
-              update(values.filter((item) => item !== value));
-            }}
-            type="button"
-          >
-            &times;
-          </button>
-        </span>
+          label={value}
+          name={`Remove color clue ${value} from rank ${card.rank}`}
+          onClick={() => {
+            update(card.clueColors.filter((item) => item !== value));
+          }}
+          remove
+        />
       ))}
-      {values.length === 0 && (
+      {card.clueColors.length === 0 && (
         <span className="tw:text-xs tw:text-text-label">None</span>
       )}
       <button
         aria-expanded={open}
-        aria-label={`Add a ${kind} clue to rank ${card.rank}`}
+        aria-label={`Add a color clue to rank ${card.rank}`}
         className={`${BUTTON} tw:rounded-full tw:text-xs`}
         onClick={() => {
           setOpen(!open);
@@ -446,7 +564,7 @@ function CluePills({
       </button>
       {open && (
         <div
-          aria-label={`Select ${kind} clues for rank ${card.rank}`}
+          aria-label={`Select color clues for rank ${card.rank}`}
           className="tw:flex tw:w-full tw:flex-wrap tw:gap-1 tw:rounded-md tw:bg-surface tw:p-1"
           onKeyDown={(event) => {
             if (event.key !== "Escape") {
@@ -459,23 +577,18 @@ function CluePills({
           role="dialog"
         >
           {options.map((value) => (
-            <button
-              aria-pressed={values.includes(value)}
-              className={`${BUTTON} tw:text-xs`}
-              disabled={values.includes(value)}
+            <ColorPill
+              background={COLORS_MAP.get(value)?.fill}
+              disabled={card.clueColors.includes(value)}
               key={value}
+              label={value}
               onClick={() => {
-                update([...values, value]);
+                update([...card.clueColors, value]);
               }}
-              type="button"
-            >
-              {value}
-            </button>
+            />
           ))}
           {options.length === 0 && (
-            <span className="tw:text-xs">
-              No clues of this type are available.
-            </span>
+            <span className="tw:text-xs">No color clues are available.</span>
           )}
           <button
             aria-label="Close clue picker"

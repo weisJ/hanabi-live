@@ -13,7 +13,7 @@ import {
   getRecipeName,
 } from "@hanabi-live/game";
 import { useEffect, useId, useRef, useState } from "react";
-import { Deck } from "./DeckEditor.tsx";
+import { Deck, NameField } from "./DeckEditor.tsx";
 import { SuitDot } from "./SuitDot.tsx";
 import {
   dropUselessRules,
@@ -138,7 +138,12 @@ export function VariantBuilder({
     }
   }
 
-  const deck = getDeckVariant(choice, choice.expert === undefined ? getRecipeName(recipe) : "Expert variant");
+  const deck = getDeckVariant(
+    choice,
+    incompleteReason === undefined || choice.expert === undefined
+      ? getRecipeName(recipe)
+      : "Expert variant",
+  );
   const tableVariant = useTableVariant(
     incompleteReason === undefined ? recipe : undefined,
   );
@@ -254,7 +259,20 @@ export function VariantBuilder({
         variant={deck}
       />
       ) : (
-        <ExpertBuilder choice={choice} choose={choose} />
+        <ExpertBuilder
+          choice={choice}
+          choose={choose}
+          nameField={
+            <NameField
+              copyName={incompleteReason === undefined ? deck.name : undefined}
+              name={deck.name}
+              onRecipe={(found) => {
+                choose(getChoice(found));
+              }}
+              replaced={false}
+            />
+          }
+        />
       )}
 
       {choice.expert === undefined && (
@@ -287,15 +305,7 @@ export function VariantBuilder({
         </PartSection>
       )}
 
-      <fieldset
-        className="tw:m-0 tw:min-w-0 tw:border-0 tw:p-0"
-        disabled={choice.expert !== undefined}
-      >
-        {choice.expert !== undefined && (
-          <p className="tw:text-sm tw:text-text-label">
-            Edit ranks in the expert area.
-          </p>
-        )}
+      {choice.expert === undefined && (
         <PartSection heading="Ranks">
           {DEFAULT_CARD_RANKS.map((rank) => (
             <RankRow
@@ -307,7 +317,7 @@ export function VariantBuilder({
             />
           ))}
         </PartSection>
-      </fieldset>
+      )}
 
       <PartSection heading="Rules">
         {(
