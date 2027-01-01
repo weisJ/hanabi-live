@@ -9,6 +9,7 @@
     "recipes": [
       "r-y-g-b-p-bk",
       "r-y-g-b-ra",
+      "r-y-g-b-p-ra",
       "r-y-g-b-pi",
       "r-y-g-b-wh",
       "r-y-g-b-br",
@@ -95,7 +96,7 @@
       "tomato-mahogany-emerald-olive-berry-navy",
       "tomato-mahogany-carrot-berry-navy-sky",
       "berry-navy-sky-iceea-aquaea-oceanea",
-      "peach-cardinal-lime-cyan-indigo",
+      "peach-lime-cyan-indigo-cardinal",
       "peach-gold-magenta-lime-jade-cyan",
       "peach-tangerine-magenta-violet-lime-jungle"
     ]

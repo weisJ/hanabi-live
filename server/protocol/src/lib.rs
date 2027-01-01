@@ -223,7 +223,7 @@ constants! {
         ("Matryoshka", &["ruby", "yam", "geas", "beatnik"]),
         ("Matryoshka", &["ruby", "yam", "geas", "beatnik", "plum"]),
         ("Matryoshka", &["ruby", "yam", "geas", "beatnik", "plum", "taupe"]),
-        ("Dual-Color", &["peach", "cardinal", "lime", "cyan", "indigo"]),
+        ("Dual-Color", &["peach", "lime", "cyan", "indigo", "cardinal"]),
         ("Dual-Color", &["peach", "gold", "magenta", "lime", "jade", "cyan"]),
     ];
     /// The names of the curated variants whose suits were picked by hand, which no rule makes, by

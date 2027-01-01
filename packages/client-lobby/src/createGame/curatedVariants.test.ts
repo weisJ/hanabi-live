@@ -1,8 +1,8 @@
 import { CURATED_VARIANT_GROUPS } from "@hanabi-live/data";
-import { getRecipeName } from "@hanabi-live/game";
+import { getNameRecipe, getRecipeName } from "@hanabi-live/game";
 import { expect, test } from "vitest";
 import { RULE_ICONS } from "./CuratedVariants.tsx";
-import { getRecipeDescription } from "./variantBuilder.ts";
+import { getRecipeDescription, getRecipeSuits } from "./variantBuilder.ts";
 
 const CURATED_VARIANT_RECIPES: readonly string[] =
   CURATED_VARIANT_GROUPS.flatMap(({ recipes }) => recipes);
@@ -42,4 +42,32 @@ test("the tooltip of a variant with one special suit does not repeat its name", 
   expect(getRecipeDescription("r-y-g-b-om")).toEqual([
     "Every color clue touches its cards. Every rank clue touches its cards.",
   ]);
+});
+
+test("the curated five-suit Dual-Color deck puts Cardinal last", () => {
+  const recipe = "peach-lime-cyan-indigo-cardinal";
+  expect(CURATED_VARIANT_RECIPES).toContain(recipe);
+  expect(getRecipeName(recipe)).toBe("Dual-Color");
+  const suits = getRecipeSuits(recipe);
+  expect(suits).toHaveLength(5);
+  for (const [index, suit] of suits.entries()) {
+    const next = suits[(index + 1) % suits.length]!;
+    const shared = suit.clueColors.filter(({ name }) =>
+      next.clueColors.some((color) => color.name === name),
+    );
+    expect(shared, `${suit.name} and ${next.name}`).toHaveLength(1);
+  }
+  expect(getNameRecipe("Dual-Color")).toBe(recipe);
+  expect(getNameRecipe(getRecipeName("peach-cardinal-lime-cyan-indigo"))).toBe(
+    "peach-cardinal-lime-cyan-indigo",
+  );
+});
+
+test("curates both five-suit and six-suit Rainbow", () => {
+  const specialSuits = CURATED_VARIANT_GROUPS.find(
+    ({ label }) => label === "Special suits",
+  );
+  expect(specialSuits?.recipes).toContain("r-y-g-b-ra");
+  expect(specialSuits?.recipes).toContain("r-y-g-b-p-ra");
+  expect(getRecipeName("r-y-g-b-p-ra")).toBe("Rainbow (6 Suits)");
 });

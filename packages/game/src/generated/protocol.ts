@@ -67,7 +67,7 @@ export const SUIT_SETS = [
   ["Matryoshka", ["ruby", "yam", "geas", "beatnik"]],
   ["Matryoshka", ["ruby", "yam", "geas", "beatnik", "plum"]],
   ["Matryoshka", ["ruby", "yam", "geas", "beatnik", "plum", "taupe"]],
-  ["Dual-Color", ["peach", "cardinal", "lime", "cyan", "indigo"]],
+  ["Dual-Color", ["peach", "lime", "cyan", "indigo", "cardinal"]],
   ["Dual-Color", ["peach", "gold", "magenta", "lime", "jade", "cyan"]],
 ] as const;
 export const MIX_NAMES = [

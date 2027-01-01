@@ -44,6 +44,8 @@ export const RECIPE_FLAG_NAMES = Object.fromEntries(
 
 const NORMAL_SUITS = new ReadonlySet<string>(NORMAL_SUIT_IDS);
 
+const DUAL_COLOR_FIVE = ["peach", "lime", "cyan", "indigo", "cardinal"] as const;
+
 const SET_SUIT_IDS = new ReadonlySet<string>(
   SUIT_SETS.flatMap(([, ids]) => ids),
 );
@@ -82,6 +84,17 @@ function canonicalSuitOrder(
     const [groupB, indexB] = key(b);
     return groupA === groupB ? indexA - indexB : groupA - groupB;
   });
+  // The five-suit Dual-Color deck follows the color wheel, with Cardinal closing the loop.
+  const hasPlainSuit = (id: string) =>
+    ordered.some((suit) => suit.id === id && suit.flags.length === 0);
+  if (DUAL_COLOR_FIVE.every(hasPlainSuit)) {
+    const cardinalIndex = ordered.findIndex(({ id }) => id === "cardinal");
+    const indigoIndex = ordered.findIndex(({ id }) => id === "indigo");
+    const [cardinal] = ordered.splice(cardinalIndex, 1);
+    if (cardinal !== undefined) {
+      ordered.splice(indigoIndex, 0, cardinal);
+    }
+  }
   return ordered;
 }
 
