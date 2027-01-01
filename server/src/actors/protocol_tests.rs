@@ -3742,7 +3742,8 @@ async fn findvariant_offers_the_variants_that_everyone_needs_for_an_achievement_
         .execute(&h.store.primary)
         .await?;
         let after = achievement_choices(h, id).await?;
-        ensure!(after + 1 == before, "{before} choices became {after}");
+        // Both Pink variants share this achievement.
+        ensure!(after + 2 == before, "{before} choices became {after}");
         Ok(())
     })
     .await
