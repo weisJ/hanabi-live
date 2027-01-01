@@ -22,6 +22,7 @@ type VariantJsonModified = CatalogFlags<
     | "criticalRanks"
     | "abundantRanks"
     | "stackSize"
+    | "expert"
   >
 >;
 
@@ -31,6 +32,7 @@ export type SpecialRank = CatalogFlags<
 >;
 
 export interface Variant extends VariantJsonModified {
+  readonly expert?: VariantJson["expert"];
   readonly suits: readonly Suit[];
   readonly clueColors: readonly Color[];
   readonly specialRanks: readonly SpecialRank[];

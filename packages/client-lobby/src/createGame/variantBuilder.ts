@@ -2,11 +2,15 @@
 // writes its recipe. Every recipe that the server accepts is a variant: the server gives a recipe
 // that the catalog does not have an ID and a name the first time that a table uses it.
 
+import { getRulesProblem } from "./variantBlockReasons.ts";
 import { pluralize } from "@hanabi-live/client-core/utils.ts";
 import type {
   BasicRank,
   catalogSpecialRankSchema,
   ClueRank,
+  ExpertCard,
+  ExpertRules,
+  Rank,
   RankModifier,
   RecipeFlag,
   RecipeSuit,
@@ -29,6 +33,15 @@ import {
   getRecipeSuitNames,
   getSuitsById,
   isDarkSuitKey,
+  getTotalCardsInDeck,
+  doesCardMatchClueColor,
+  doesCardMatchClueRank,
+  getNumCopiesOfCard,
+  MIN_CARDS_DEALT,
+  isCardTouchedByClueColor,
+  isCardTouchedByClueRank,
+  MAX_CLUES,
+  MAX_DECK_SIZE,
   MAX_RANK,
   MAX_SUITS,
   NORMAL_SUIT_IDS,
@@ -193,6 +206,7 @@ export interface Choice {
    * The number of suits that the player wants. The deck has fewer suits when there are not enough
    * normal suits to fill it, such as for 8 suits without a special suit.
    */
+  readonly expert?: ExpertRules;
   readonly numSuits: number;
 
   /**
@@ -438,6 +452,25 @@ export function getMissingSuits(choice: Choice): number {
 
 /** Why the deck of a choice is not a variant yet, or `undefined` when it is. */
 export function getIncompleteReason(choice: Choice): string | undefined {
+  if (choice.expert !== undefined) {
+    if (
+      choice.expert.suits.some((suit) =>
+        suit.cards.every((card) => card.copies === 0),
+      )
+    ) {
+      return "Each suit needs at least one card.";
+    }
+    const cards = choice.expert.suits
+      .flatMap((suit) => suit.cards)
+      .reduce((total, card) => total + card.copies, 0);
+    if (cards <= MIN_CARDS_DEALT) {
+      return `The deck needs more than ${MIN_CARDS_DEALT} cards.`;
+    }
+    if (cards > MAX_DECK_SIZE) {
+      return `The deck cannot exceed ${MAX_DECK_SIZE} cards.`;
+    }
+    return getRulesProblem(choice);
+  }
   const missing = getMissingSuits(choice);
   if (missing <= 0) {
     return undefined;
@@ -500,6 +533,7 @@ export function setSuitFlag(
 export function getRecipe(choice: Choice): string {
   return formatRecipe({
     suits: choice.suits,
+    expert: choice.expert,
     ranks: [
       ...choice.specialRanks,
       ...choice.criticalRanks.map((rank) => ({
@@ -525,7 +559,7 @@ export function getRecipe(choice: Choice): string {
 
 /** The choice that a recipe makes. It throws on a recipe that the server cannot read. */
 export function getChoice(recipe: string): Choice {
-  const { suits, ranks, flags } = parseRecipe(recipe);
+  const { suits, ranks, flags, expert } = parseRecipe(recipe);
   function ranksOf(code: string): readonly number[] {
     return ranks
       .filter((modifier) => modifier.code === code)
@@ -533,6 +567,7 @@ export function getChoice(recipe: string): Choice {
   }
   return {
     numSuits: suits.length,
+    expert,
     suits,
     specialRanks: ranks.filter(
       ({ code }) =>
@@ -715,12 +750,13 @@ export function getRulesVariant(choice: Choice): Variant {
     const recipe = getRecipe(choice);
     variant = createVariant(COLORS_MAP, SUITS_MAP, {
       id: DEFAULT_VARIANT_ID,
+      expert: choice.expert,
       recipe,
       name: recipe,
       suits: getRecipeSuitNames(choice.suits),
       // A variant without color clues has no clue colors.
-      clueColors: flags.has("cm") ? [] : undefined,
-      clueRanks: getClueRanks(choice),
+      clueColors: flags.has("cm") ? [] : choice.expert?.clueColors,
+      clueRanks: flags.has("nm") || flags.has("syn") ? [] : (choice.expert?.clueRanks ?? getClueRanks(choice)),
       stackSize: stackRanks.at(-1),
       specialRanks: getSpecialRanks(choice, stackRanks),
       criticalRanks: stackRanks.filter((rank) =>
@@ -880,6 +916,7 @@ export function getRecipeDeckSuits(recipe: string): readonly Suit[] {
  * since the server decides them.
  */
 export function getDeckVariant(choice: Choice, name: string): Variant {
+  if (choice.expert !== undefined) return {...getRulesVariant(choice),name};
   // The variant has no ID until the server creates it. Nothing reads the ID of this one.
   return createSuitsVariant(
     choice.suits,
@@ -887,4 +924,329 @@ export function getDeckVariant(choice: Choice, name: string): Variant {
     DEFAULT_VARIANT_ID,
     getRecipe(choice),
   );
+}
+/** Expand the normal rules once. Appearance changes never run this conversion again. */
+export function enterExpertMode(choice: Choice): Choice {
+  if (choice.expert !== undefined) {
+    return choice;
+  }
+  const variant = getRulesVariant(choice);
+  return {
+    ...choice,
+    expert: {
+      clueColors: variant.clueColors.map((color) => color.name).toSorted(),
+      clueRanks: variant.clueRanks.toSorted((a, b) => a - b),
+      suits: variant.suits.map((suit, index) => ({
+        cards: (suit.reversed
+          ? DEFAULT_CARD_RANKS.toReversed()
+          : DEFAULT_CARD_RANKS
+        ).map((rank) => ({
+          rank,
+          copies: getNumCopiesOfCard(suit, rank, variant),
+          inverted:
+            suit.inverted
+            || variant.specialRanks.some(
+              (special) => special.rank === rank && special.inverted,
+            ),
+          clueColors: variant.clueColors
+            .filter((color) =>
+              doesCardMatchClueColor(variant, color, suit, rank),
+            )
+            .map((color) => color.name)
+            .toSorted(),
+          clueRanks: variant.clueRanks.filter((clue) =>
+            doesCardMatchClueRank(
+              variant,
+              clue,
+              index as SuitIndex,
+              suit,
+              rank,
+            ),
+          ),
+        })),
+      })),
+    },
+  };
+}
+
+/** Edit a card without changing its rank or the other cards. */
+export function setExpertCard(
+  choice: Choice,
+  suitIndex: number,
+  rank: number,
+  update: Partial<ExpertCard>,
+): Choice {
+  const { expert } = choice;
+  if (expert === undefined) {
+    return choice;
+  }
+  return {
+    ...choice,
+    expert: {
+      ...expert,
+      suits: expert.suits.map((suit, index) =>
+        index === suitIndex
+          ? {
+              cards: suit.cards.map((card) =>
+                card.rank === rank
+                  ? {
+                      ...card,
+                      ...update,
+                    }
+                  : card,
+              ),
+            }
+          : suit,
+      ),
+    },
+  };
+}
+
+export function moveExpertSuit(
+  choice: Choice,
+  index: number,
+  direction: -1 | 1,
+): Choice {
+  const { expert } = choice;
+  const destination = index + direction;
+  if (
+    expert === undefined
+    || destination < 0
+    || destination >= choice.suits.length
+  ) {
+    return choice;
+  }
+  function moved<T>(items: readonly T[]): readonly T[] {
+    const result = [...items];
+    const [item] = result.splice(index, 1);
+    if (item !== undefined) {
+      result.splice(destination, 0, item);
+    }
+    return result;
+  }
+  return {
+    ...choice,
+    suits: moved(choice.suits),
+    expert: {
+      ...expert,
+      suits: moved(expert.suits),
+    },
+  };
+}
+
+export function removeExpertSuit(choice: Choice, index: number): Choice {
+  if (choice.expert === undefined || choice.suits.length <= 1) {
+    return choice;
+  }
+  return {
+    ...choice,
+    numSuits: choice.suits.length - 1,
+    suits: choice.suits.filter((_suit, i) => i !== index),
+    expert: {
+      ...choice.expert,
+      suits: choice.expert.suits.filter((_suit, i) => i !== index),
+    },
+  };
+}
+
+/** The base identity is shared by light, dark, reversed, and inverted appearances. */
+export function isExpertAppearanceUsed(
+  choice: Choice,
+  id: string,
+  except?: number,
+): boolean {
+  const base = getKeyRecipeSuit(id).id;
+  return choice.suits.some(
+    (suit, index) => index !== except && suit.id === base,
+  );
+}
+
+export function setExpertAppearance(
+  choice: Choice,
+  index: number,
+  id: string,
+): Choice {
+  if (isExpertAppearanceUsed(choice, id, index)) {
+    return choice;
+  }
+  return {
+    ...choice,
+    suits: choice.suits.map((suit, i) =>
+      i === index ? getKeyRecipeSuit(id) : suit,
+    ),
+  };
+}
+
+export function addExpertSuit(choice: Choice, id: string): Choice {
+  if (
+    choice.expert === undefined
+    || choice.suits.length >= MAX_SUITS
+    || isExpertAppearanceUsed(choice, id)
+  ) {
+    return choice;
+  }
+  const next = {
+    ...choice,
+    expert: undefined,
+    numSuits: choice.suits.length + 1,
+    suits: [...choice.suits, getKeyRecipeSuit(id)],
+  };
+  const expanded = enterExpertMode(next).expert;
+  const added = expanded?.suits.at(-1);
+  if (expanded === undefined || added === undefined) {
+    return choice;
+  }
+  return {
+    ...next,
+    expert: {
+      clueColors: [
+        ...new Set([...choice.expert.clueColors, ...expanded.clueColors]),
+      ].toSorted(),
+      clueRanks: [
+        ...new Set([...choice.expert.clueRanks, ...expanded.clueRanks]),
+      ].toSorted((a, b) => a - b),
+      suits: [...choice.expert.suits, added],
+    },
+  };
+}
+
+export function moveExpertRank(
+  choice: Choice,
+  suitIndex: number,
+  index: number,
+  direction: -1 | 1,
+): Choice {
+  const { expert } = choice;
+  const suit = expert?.suits[suitIndex];
+  const destination = index + direction;
+  if (
+    expert === undefined
+    || suit === undefined
+    || destination < 0
+    || destination >= suit.cards.length
+  ) {
+    return choice;
+  }
+  const cards = [...suit.cards];
+  const [card] = cards.splice(index, 1);
+  if (card === undefined) {
+    return choice;
+  }
+  cards.splice(destination, 0, card);
+  return {
+    ...choice,
+    expert: {
+      ...expert,
+      suits: expert.suits.map((other, i) =>
+        i === suitIndex ? { cards } : other,
+      ),
+    },
+  };
+}
+
+function difference<T>(a: readonly T[], b: readonly T[]): number {
+  return (
+    a.filter((item) => !b.includes(item)).length
+    + b.filter((item) => !a.includes(item)).length
+  );
+}
+
+/** Compare effective card rules, including the available clues and required play order. */
+function expertDistance(target: ExpertRules, choice: Choice): number {
+  const candidate = enterExpertMode(choice).expert;
+  if (candidate === undefined) {
+    return Infinity;
+  }
+  let distance =
+    difference(target.clueColors, candidate.clueColors)
+    + difference(target.clueRanks, candidate.clueRanks);
+  for (const [index, suit] of target.suits.entries()) {
+    const other = candidate.suits[index];
+    if (other === undefined) {
+      return Infinity;
+    }
+    const order = other.cards
+      .filter((card) => card.copies > 0)
+      .map((card) => card.rank);
+    for (const [position, card] of suit.cards
+      .filter((item) => item.copies > 0)
+      .entries()) {
+      if (card.rank !== order[position]) {
+        distance++;
+      }
+    }
+    for (const card of suit.cards) {
+      const match = other.cards.find((item) => item.rank === card.rank);
+      if (match === undefined) {
+        continue;
+      }
+      distance +=
+        Math.abs(card.copies - match.copies)
+        + Number(card.inverted !== match.inverted)
+        + difference(card.clueColors, match.clueColors)
+        + difference(card.clueRanks, match.clueRanks);
+    }
+  }
+  return distance;
+}
+
+/** Prefer the existing normal choices on ties, then improve each normal control in menu order. */
+export function getNormalChoice(choice: Choice): {
+  choice: Choice;
+  losesRules: boolean;
+} {
+  const target = choice.expert;
+  let best = {
+    ...choice,
+    expert: undefined,
+  };
+  if (target === undefined) {
+    return {
+      choice: best,
+      losesRules: false,
+    };
+  }
+  const targetRules = target;
+  let distance = expertDistance(targetRules, best);
+  for (;;) {
+    const candidates: Choice[] = [];
+    for (const suit of best.suits) {
+      const id = getRecipeSuitKey(suit);
+      candidates.push(toggleInverted(best, id), toggleReversed(best, id));
+    }
+    for (const rank of DEFAULT_CARD_RANKS) {
+      for (const code of [
+        undefined,
+        ...getParts().specialRanks.map((rule) => rule.code),
+      ]) {
+        candidates.push(setRankRule(best, rank, code));
+      }
+      candidates.push(
+        toggleCriticalRank(best, rank),
+        toggleAbundantRank(best, rank),
+      );
+    }
+    candidates.push(toggleScarceOnes(best));
+    const next = candidates
+      .map((candidate) => ({
+        choice: candidate,
+        distance: expertDistance(targetRules, candidate),
+      }))
+      .filter(
+        (candidate) => getIncompleteReason(candidate.choice) === undefined,
+      )
+      .toSorted((a, b) => a.distance - b.distance)[0];
+    if (next === undefined || next.distance >= distance) {
+      break;
+    }
+    best = {
+      ...next.choice,
+      expert: undefined,
+    };
+    ({ distance } = next);
+  }
+  return {
+    choice: best,
+    losesRules: distance !== 0,
+  };
 }

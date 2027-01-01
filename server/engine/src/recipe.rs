@@ -261,13 +261,18 @@ pub(crate) fn catalog_entry(
         !name.is_empty(),
         "The variant of recipe \"{recipe}\" has no name."
     );
+    if parsed.expert.is_some() {
+        ensure!(!has(RecipeFlag::Sudoku) && !has(RecipeFlag::UpOrDown), "Expert decks cannot use Sudoku or Up or Down.");
+    }
+    let expert = parsed.expert.clone();
     let entry = CatalogVariant {
         id: VariantId::try_from(id)?,
         recipe: recipe.to_owned(),
         name: name.to_owned(),
         suits: names,
-        clue_colors: has(RecipeFlag::ColorMute).then(Vec::new),
-        clue_ranks,
+        clue_colors: if has(RecipeFlag::ColorMute) { Some(Vec::new()) } else { expert.as_ref().map(|rules| rules.clue_colors.clone()) },
+        clue_ranks: if has(RecipeFlag::NumberMute) || has(RecipeFlag::Synesthesia) { Some(Vec::new()) } else if let Some(rules) = &expert { Some(rules.clue_ranks.clone()) } else { clue_ranks },
+        expert,
         stack_size,
         special_ranks,
         critical_ranks,
@@ -300,6 +305,7 @@ pub(crate) fn catalog_entry(
 #[derive(PartialEq, Eq)]
 struct Behavior {
     ranks: Vec<i32>,
+    play_orders: Vec<Option<Vec<i32>>>,
     /// The copies of each card, by suit and then by rank.
     copies: Vec<usize>,
     /// Whether each suit plays from the top down.
@@ -348,6 +354,9 @@ impl Behavior {
         }
         Self {
             ranks: variant.ranks.clone(),
+            play_orders: (0..variant.suits.len())
+                .map(|suit| variant.play_order(suit))
+                .collect(),
             copies,
             reversed: variant
                 .suits
@@ -417,6 +426,22 @@ pub(crate) fn check_rules(
                 if cards == 1 { "card" } else { "cards" }
             ),
         ));
+    }
+    ensure!(
+        cards <= hanabi_protocol::MAX_DECK_SIZE,
+        "The deck cannot exceed {} cards.",
+        hanabi_protocol::MAX_DECK_SIZE
+    );
+    if let Some(expert) = &variant.expert {
+        ensure!(
+            expert
+                .clue_colors
+                .iter()
+                .all(|color| crate::catalog::catalog_colors()
+                    .iter()
+                    .any(|entry| &entry.name == color)),
+            "Unknown expert clue color."
+        );
     }
     let has_rank_clue_rule = variant
         .special_ranks

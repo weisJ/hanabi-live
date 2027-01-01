@@ -1,3 +1,8 @@
+import type { SuitIndex } from "../types/SuitIndex.ts";
+import {
+  getDiscardHelpers,
+} from "./deck.ts";
+import { getStackSize } from "./playStacks.ts";
 // Functions to calculate game stats such as pace and efficiency.
 
 import type { Tuple } from "complete-common";
@@ -23,7 +28,7 @@ import {
   getSuitCompleteClueTokenValue,
 } from "./clueTokens.ts";
 import type { CardCounts } from "./deck.ts";
-import { getDiscardHelpers, getStartingDeckSize } from "./deck.ts";
+import { getStartingDeckSize } from "./deck.ts";
 import { isHandLocked } from "./hand.ts";
 import { reversibleGetMaxScorePerStack } from "./variants/reversible.ts";
 import { sudokuGetMaxScorePerStack } from "./variants/sudoku.ts";
@@ -36,6 +41,22 @@ export function getMaxScorePerStack(
   variant: Variant,
   cardCounts: CardCounts,
 ): Tuple<number, NumSuits> {
+  if (variant.expert !== undefined) {
+    const { isAllDiscarded } = getDiscardHelpers(cardCounts, deck);
+    return variant.expert.suits.map((suit, index) => {
+      let score = 0;
+      for (const card of suit.cards) {
+        if (card.copies === 0) {
+          continue;
+        }
+        if (isAllDiscarded(index as SuitIndex, card.rank)) {
+          break;
+        }
+        score++;
+      }
+      return score;
+    }) as Tuple<number, NumSuits>;
+  }
   // Sudoku variants are quite complicated, since we need to solve an assignment problem for these.
   // The other function handles the maximum scores in Reversed or "Up or Down" variants.
   return variant.sudoku
@@ -223,6 +244,7 @@ interface CluesStillUsableOptions {
   readonly discardClueTokenValue: number;
   readonly suitCompleteClueTokenValue: number;
   readonly currentClues: number;
+  readonly stackSizes?: readonly number[];
 }
 
 /**
@@ -239,6 +261,7 @@ export function getCluesStillUsableNotRounded({
   discardClueTokenValue,
   suitCompleteClueTokenValue,
   currentClues,
+  stackSizes,
 }: CluesStillUsableOptions): number | undefined {
   if (scorePerStack.length !== maxScorePerStack.length) {
     throw new Error(
@@ -283,7 +306,8 @@ export function getCluesStillUsableNotRounded({
 
     for (const [suitIndex, stackScore] of scorePerStack.entries()) {
       const stackMaxScore = maxScorePerStack[suitIndex];
-      if (stackMaxScore === stackSize && stackScore < stackSize) {
+      const size = stackSizes?.[suitIndex] ?? stackSize;
+      if (stackMaxScore === size && stackScore < size) {
         missingCardsPerCompletableSuit.push(stackMaxScore - stackScore);
       }
     }
@@ -343,7 +367,9 @@ export function getStartingCluesUsable(
 ): number {
   const score = 0;
   const scorePerStack = newArray(variant.suits.length, 0);
-  const maxScorePerStack = newArray(variant.suits.length, variant.stackSize);
+  const maxScorePerStack = variant.suits.map((_suit, index) =>
+    getStackSize(variant, index),
+  );
   const discardClueTokenValue = getDiscardClueTokenValue(variant);
   const suitCompleteClueTokenValue = getSuitCompleteClueTokenValue(variant);
 
@@ -357,6 +383,7 @@ export function getStartingCluesUsable(
     discardClueTokenValue,
     suitCompleteClueTokenValue,
     currentClues: MAX_CLUES,
+    stackSizes: maxScorePerStack,
   });
   assertDefined(
     startingClues,

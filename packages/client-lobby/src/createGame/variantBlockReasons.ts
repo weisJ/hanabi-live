@@ -535,7 +535,7 @@ function countClues(count: number, kind?: ClueKind): string {
  * It covers the problems that come from how many ranks and clues the deck has. The other block
  * reasons cover the rest.
  */
-function getRulesProblem(choice: Choice): string | undefined {
+export function getRulesProblem(choice: Choice): string | undefined {
   const { flags } = choice;
   const stackRanks: readonly number[] = getStackRanks(choice);
 
@@ -640,6 +640,8 @@ export function getFlagBlockReason(
   choice: Choice,
   flag: RecipeFlag,
 ): string | undefined {
+  if (choice.expert !== undefined && ["chimneys", "funnels", "oe", "sudoku", "syn", "updown"].includes(flag)) return "Edit card rules in the expert area. Switch to normal mode to change this rule.";
+
   if (choice.flags.has(flag)) {
     return getChangeBlockReason(choice, toggleFlag(choice, flag));
   }

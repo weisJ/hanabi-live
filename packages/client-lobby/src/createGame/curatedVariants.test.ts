@@ -2,7 +2,7 @@ import { CURATED_VARIANT_GROUPS } from "@hanabi-live/data";
 import { getNameRecipe, getRecipeName } from "@hanabi-live/game";
 import { expect, test } from "vitest";
 import { RULE_ICONS } from "./CuratedVariants.tsx";
-import { getRecipeDescription, getRecipeSuits } from "./variantBuilder.ts";
+import { getRecipeDescription, getRecipeDeckSuits } from "./variantBuilder.ts";
 
 const CURATED_VARIANT_RECIPES: readonly string[] =
   CURATED_VARIANT_GROUPS.flatMap(({ recipes }) => recipes);
@@ -48,7 +48,7 @@ test("the curated five-suit Dual-Color deck puts Cardinal last", () => {
   const recipe = "peach-lime-cyan-indigo-cardinal";
   expect(CURATED_VARIANT_RECIPES).toContain(recipe);
   expect(getRecipeName(recipe)).toBe("Dual-Color");
-  const suits = getRecipeSuits(recipe);
+  const suits = getRecipeDeckSuits(recipe);
   expect(suits).toHaveLength(5);
   for (const [index, suit] of suits.entries()) {
     const next = suits[(index + 1) % suits.length]!;

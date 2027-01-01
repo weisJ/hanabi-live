@@ -83,6 +83,7 @@ export const ODD_RANK_CLUE = 1;
 export const EVEN_RANK_CLUE = 2;
 export const MAX_CLUES = 8;
 export const MAX_STRIKES = 3;
+export const EXPERT_RECIPE_SEPARATOR = "~";
 export const MAX_DECK_SIZE = 120;
 export const DEFAULT_CARD_RANKS = [1, 2, 3, 4, 5] as const;
 
@@ -212,6 +213,29 @@ export const catalogSuitSchema = z
  * A rank that clues can name.
  */
 export const clueRankSchema = z.literal([1, 2, 3, 4, 5]);
+export const expertCardSchema = z
+  .strictObject({
+    clueColors: z.array(z.string()).readonly(),
+    clueRanks: z.array(clueRankSchema).readonly(),
+    copies: z.number().int().min(0).max(120),
+    inverted: z.boolean(),
+    rank: cardRankSchema,
+  })
+  .readonly();
+export const expertSuitSchema = z
+  .strictObject({ cards: z.array(expertCardSchema).readonly() })
+  .readonly();
+
+/**
+ * The complete rules of an expert deck. Card order is play order; zero-copy cards are skipped.
+ */
+export const expertRulesSchema = z
+  .strictObject({
+    clueColors: z.array(z.string()).readonly(),
+    clueRanks: z.array(clueRankSchema).readonly(),
+    suits: z.array(expertSuitSchema).readonly(),
+  })
+  .readonly();
 
 /**
  * The number of cards in each stack of a variant.
@@ -269,6 +293,7 @@ export const catalogVariantSchema = z
      * A clue may touch no cards.
      */
     emptyClues: z.literal(true).optional(),
+    expert: expertRulesSchema.optional(),
     funnels: z.literal(true).optional(),
     /**
      * The variant's number in the `variants` table. "No Variant" is 0. The database and seeds

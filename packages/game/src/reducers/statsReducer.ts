@@ -1,3 +1,4 @@
+import { getStackSize } from "../rules/playStacks.ts";
 // Functions for calculating running statistics such as efficiency and pace as a result of each
 // action.
 
@@ -101,7 +102,8 @@ function statsReducerFunction(
 
         if (
           playStack !== undefined
-          && playStack.length === variant.stackSize
+          && playStack.length
+            === getStackSize(variant, action.identity.suitIndex)
           && previousGameState.clueTokens === gameState.clueTokens
         ) {
           // If we finished a stack while at max clues, then the extra clue is "wasted", similar to
@@ -248,6 +250,7 @@ function setScoreStats(
     discardClueTokenValue,
     suitCompleteClueTokenValue,
     currentClues: unadjustedClueTokens,
+    stackSizes: variant.suits.map((_suit, index) => getStackSize(variant, index)),
   });
   statsState.cluesStillUsable = roundCluesStillUsable(
     statsState.cluesStillUsableNotRounded,

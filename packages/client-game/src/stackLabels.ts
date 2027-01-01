@@ -26,7 +26,25 @@ export function getStackDirectionLabel(
   variant: Variant,
   suitIndex: SuitIndex,
   direction: StackDirection,
+  topRank?: Rank,
 ): string {
+  const cards = variant.expert?.suits.at(suitIndex)?.cards;
+  if (cards !== undefined) {
+    const order = cards
+      .filter((card) => card.copies > 0)
+      .map((card) => card.rank);
+    if (
+      order.length !== variant.ranks.length
+      || order.some((rank, index) => rank !== variant.ranks[index])
+    ) {
+      const next =
+        order[topRank === undefined ? 0 : order.indexOf(topRank) + 1];
+      return next === undefined || direction === StackDirection.Finished
+        ? "Finished"
+        : `Next: ${next}`;
+    }
+    return "";
+  }
   if (variant.upOrDown) {
     return UP_OR_DOWN_LABELS[direction];
   }
