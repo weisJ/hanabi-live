@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { assertDefined } from "complete-common";
 import { StackDirection } from "../enums/StackDirection.ts";
+import { normalizeExpertRules } from "../expertRules.ts";
 import { COLORS_MAP, SUITS_MAP } from "../gameData.ts";
 import {
   DEFAULT_CARD_RANKS,
@@ -52,6 +53,59 @@ const variant = createVariant(
 const suitIndex = 0 as SuitIndex;
 
 describe("expert card rules", () => {
+  test("derives available clues only from cards with copies", () => {
+    const configured = {
+      ...expert,
+      suits: expert.suits.map((entry) => ({
+        cards: entry.cards.map((card) =>
+          card.rank === 2
+            ? {
+                ...card,
+                clueColors: ["Red"],
+                clueRanks: [1] as const,
+              }
+            : card,
+        ),
+      })),
+    };
+    function make(copies: number, recipe = "test") {
+      return createVariant(
+        COLORS_MAP,
+        SUITS_MAP,
+        {
+          name: "Derived clues",
+          suits: ["Red"],
+          expert: {
+            ...configured,
+            suits: configured.suits.map((entry) => ({
+              cards: entry.cards.map((card) =>
+                card.rank === 2
+                  ? {
+                      ...card,
+                      copies,
+                    }
+                  : card,
+              ),
+            })),
+          },
+          clueColors: [],
+          clueRanks: [],
+        },
+        DEFAULT_VARIANT_ID,
+        recipe,
+      );
+    }
+    expect(make(0).clueColors.map((color) => color.name)).toEqual(["Yellow"]);
+    expect(make(0).clueRanks).toEqual([5]);
+    expect(make(1).clueColors.map((color) => color.name)).toEqual([
+      "Red",
+      "Yellow",
+    ]);
+    expect(make(1).clueRanks).toEqual([1, 5]);
+    expect(make(1, "r_cm").clueColors).toEqual([]);
+    expect(make(1, "r_nm").clueRanks).toEqual([]);
+  });
+
   test("round trips the complete ordered recipe, including explicit empty clues", () => {
     const recipe = formatRecipe({
       suits: [
@@ -64,7 +118,7 @@ describe("expert card rules", () => {
       flags: [],
       expert,
     });
-    expect(parseRecipe(recipe).expert).toEqual(expert);
+    expect(parseRecipe(recipe).expert).toEqual(normalizeExpertRules(expert));
     expect(formatRecipe(parseRecipe(recipe))).toBe(recipe);
   });
   test("uses card mappings instead of the appearance's rules", () => {

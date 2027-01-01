@@ -4,6 +4,7 @@ export * from "./enums/CardStatus.ts";
 export * from "./enums/PaceRisk.ts";
 export * from "./enums/Pip.ts";
 export * from "./enums/StackDirection.ts";
+export * from "./expertRules.ts";
 export * from "./gameData.ts";
 export * from "./gameEvents.ts";
 export * from "./generated/protocol.ts";

@@ -1,8 +1,96 @@
 import { describe, expect, test } from "bun:test";
 import { TEST_VARIANTS } from "../test/testVariants.ts";
+import { parseRecipe } from "./recipe.ts";
 import { getNameRecipe, getRecipeName } from "./recipeName.ts";
 
 describe("getRecipeName", () => {
+  test.each([
+    ["Expert r[R]", "Expert r"],
+    [
+      "Expert r-y-g-b-p-ra[BP||1:,2:YG,3:GB,5:RP]",
+      "Expert r-y-g-b-p-ra[||1:,2:YG,3:GB,4:BP,5:RP]",
+    ],
+    [
+      "Expert r-y-g-b-p-ra[BP||1:,2:YG,3:GB]",
+      "Expert r-y-g-b-p-ra[BP||1:,2:YG,3:GB]",
+    ],
+    ["Expert r-y[|14325]-g-b-p-ra", "Expert r-y[|14325]-g-b-p-ra"],
+    [
+      "Expert r[R||3x1,4!,5x2!]-y[YB||4:RYB:1234]-b[B||1!]",
+      "Expert r[||3x1,4!,5x2!]-y[YB||4:RYB:1234]-b[||1!]",
+    ],
+    ["Expert r[-]", "Expert r[-]"],
+    ["Expert r[||1x0,5x0]", "Expert r[||1x0,5x0]"],
+    ["Expert or[]", "Expert or[]"],
+    ["Expert r.rev", "Expert r.rev"],
+    ["Expert r[||3:-:]", "Expert r[||3:-:]"],
+    ["Expert r[BrPiBl]", "Expert r[BlPiBr]"],
+  ])("reads expert code %s", (name, canonical) => {
+    const recipe = getNameRecipe(name);
+    expect(recipe).toBeDefined();
+    if (recipe === undefined) {
+      throw new Error("Missing expert recipe.");
+    }
+    expect(getRecipeName(recipe)).toBe(canonical);
+    expect(getNameRecipe(canonical)).toBe(recipe);
+  });
+
+  test("keeps every card setting in an expert name", () => {
+    const recipe = getNameRecipe(
+      "Expert r[||3x1,4!,5x2!]-y[YB||4:RYB:1234]-b[||1!]",
+    );
+    if (recipe === undefined) {
+      throw new Error("Missing expert recipe.");
+    }
+    const { expert } = parseRecipe(recipe);
+    expect(expert?.suits[0]?.cards.map(({ copies }) => copies)).toEqual([
+      3, 2, 1, 2, 2,
+    ]);
+    expect(
+      expert?.suits[0]?.cards
+        .filter(({ inverted }) => inverted)
+        .map(({ rank }) => rank),
+    ).toEqual([4, 5]);
+    expect(expert?.suits[1]?.cards[3]).toEqual({
+      rank: 4,
+      copies: 2,
+      inverted: false,
+      clueColors: ["Blue", "Red", "Yellow"],
+      clueRanks: [1, 2, 3, 4],
+    });
+    expect(expert?.suits[2]?.cards[0]?.inverted).toBe(true);
+  });
+
+  test("derives available clues from positive-copy cards and retains zero-copy mappings", () => {
+    const recipe = getNameRecipe("Expert r[-||1x0:BlPi:15,2:-:,3:-:,4:-:,5x0]");
+    if (recipe === undefined) {
+      throw new Error("Missing expert recipe.");
+    }
+    const parsed = parseRecipe(recipe);
+    expect(parsed.expert?.clueColors).toEqual([]);
+    expect(parsed.expert?.clueRanks).toEqual([]);
+    expect(parsed.expert?.suits[0]?.cards[0]?.clueColors).toEqual([
+      "Black",
+      "Pink",
+    ]);
+    expect(getNameRecipe(getRecipeName(recipe))).toBe(recipe);
+  });
+
+  test.each([
+    "Expert r[|11245]",
+    "Expert r[|1234]",
+    "Expert r[|12346]",
+    "Expert r[||3x-1]",
+    "Expert r[||1x03]",
+    "Expert r[||3!,3x1]",
+    "Expert r[Q]",
+    "Expert r[RR]",
+    "Expert r[||1x0,2x0,3x0,4x0,5x0]",
+    "Expert r[|||]",
+  ])("rejects malformed expert code %s", (name) => {
+    expect(getNameRecipe(name)).toBeUndefined();
+  });
+
   test("names each test variant as the server does", () => {
     const wrong = TEST_VARIANTS.filter(
       ({ name, recipe }) => getRecipeName(recipe) !== name,

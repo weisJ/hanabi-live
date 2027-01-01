@@ -45,6 +45,7 @@ import {
   MAX_RANK,
   MAX_SUITS,
   NORMAL_SUIT_IDS,
+  normalizeExpertRules,
   ODD_RANK_CLUE,
   parseRecipe,
   RECIPE_ABUNDANT_RANK,
@@ -533,7 +534,10 @@ export function setSuitFlag(
 export function getRecipe(choice: Choice): string {
   return formatRecipe({
     suits: choice.suits,
-    expert: choice.expert,
+    expert:
+      choice.expert === undefined
+        ? undefined
+        : normalizeExpertRules(choice.expert),
     ranks: [
       ...choice.specialRanks,
       ...choice.criticalRanks.map((rank) => ({
@@ -567,7 +571,7 @@ export function getChoice(recipe: string): Choice {
   }
   return {
     numSuits: suits.length,
-    expert,
+    expert: expert === undefined ? undefined : normalizeExpertRules(expert),
     suits,
     specialRanks: ranks.filter(
       ({ code }) =>
@@ -933,7 +937,7 @@ export function enterExpertMode(choice: Choice): Choice {
   const variant = getRulesVariant(choice);
   return {
     ...choice,
-    expert: {
+    expert: normalizeExpertRules({
       clueColors: variant.clueColors.map((color) => color.name).toSorted(),
       clueRanks: variant.clueRanks.toSorted((a, b) => a - b),
       suits: variant.suits.map((suit, index) => ({
@@ -965,7 +969,7 @@ export function enterExpertMode(choice: Choice): Choice {
           ),
         })),
       })),
-    },
+    }),
   };
 }
 
@@ -982,7 +986,7 @@ export function setExpertCard(
   }
   return {
     ...choice,
-    expert: {
+    expert: normalizeExpertRules({
       ...expert,
       suits: expert.suits.map((suit, index) =>
         index === suitIndex
@@ -998,7 +1002,7 @@ export function setExpertCard(
             }
           : suit,
       ),
-    },
+    }),
   };
 }
 
@@ -1042,10 +1046,10 @@ export function removeExpertSuit(choice: Choice, index: number): Choice {
     ...choice,
     numSuits: choice.suits.length - 1,
     suits: choice.suits.filter((_suit, i) => i !== index),
-    expert: {
+    expert: normalizeExpertRules({
       ...choice.expert,
       suits: choice.expert.suits.filter((_suit, i) => i !== index),
-    },
+    }),
   };
 }
 
@@ -1098,7 +1102,7 @@ export function addExpertSuit(choice: Choice, id: string): Choice {
   }
   return {
     ...next,
-    expert: {
+    expert: normalizeExpertRules({
       clueColors: [
         ...new Set([...choice.expert.clueColors, ...expanded.clueColors]),
       ].toSorted(),
@@ -1106,7 +1110,7 @@ export function addExpertSuit(choice: Choice, id: string): Choice {
         ...new Set([...choice.expert.clueRanks, ...expanded.clueRanks]),
       ].toSorted((a, b) => a - b),
       suits: [...choice.expert.suits, added],
-    },
+    }),
   };
 }
 
