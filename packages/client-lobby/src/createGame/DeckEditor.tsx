@@ -84,7 +84,7 @@ interface DeckLayout {
  * of the deck in one row. A card is never narrower than `MIN_DECK_CARD_WIDTH`, so the row wraps on
  * a screen too narrow for that.
  */
-export function useDeckLayout(): DeckLayout {
+function useDeckLayout(): DeckLayout {
   const figureRef = useRef<HTMLElement>(null);
   const slots = VALID_SUIT_INDEXES.length;
   const [cardWidth, setCardWidth] = useState(MIN_DECK_CARD_WIDTH);
@@ -125,7 +125,6 @@ export function Deck({
   choice,
   choose,
   incompleteReason,
-  layout,
   onApply,
   onReset,
   onRecipe,
@@ -137,7 +136,6 @@ export function Deck({
 
   /** Why the deck is not a variant yet, which shows under its name. */
   readonly incompleteReason: string | undefined;
-  readonly layout: DeckLayout;
 
   /** Changes the deck to the variant that a table gets. Absent when there is no other variant. */
   readonly onApply: (() => void) | undefined;
@@ -152,7 +150,7 @@ export function Deck({
   readonly tableVariantName: string | undefined;
   readonly variant: Variant;
 }): React.JSX.Element {
-  const { cardWidth, figureRef } = layout;
+  const { cardWidth, figureRef } = useDeckLayout();
   // A dark swap changes a suit's ID, and so its card. The new card opens its menu again.
   const [preview, setPreview] = useState<DeckPreview>();
   const [reopenId, setReopenId] = useState<string | undefined>();

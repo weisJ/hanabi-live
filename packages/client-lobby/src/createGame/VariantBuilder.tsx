@@ -13,7 +13,7 @@ import {
   getRecipeName,
 } from "@hanabi-live/game";
 import { useEffect, useId, useRef, useState } from "react";
-import { Deck, useDeckLayout } from "./DeckEditor.tsx";
+import { Deck } from "./DeckEditor.tsx";
 import { SuitDot } from "./SuitDot.tsx";
 import {
   dropUselessRules,
@@ -142,7 +142,6 @@ export function VariantBuilder({
   const tableVariant = useTableVariant(
     incompleteReason === undefined ? recipe : undefined,
   );
-  const deckLayout = useDeckLayout();
 
   /** The chip of a suit, which adds the suit to the deck, or removes it. */
   function suitChip(part: SuitPart) {
@@ -234,7 +233,6 @@ export function VariantBuilder({
         choice={choice}
         choose={choose}
         incompleteReason={incompleteReason}
-        layout={deckLayout}
         onApply={
           tableVariant === undefined
             ? undefined
