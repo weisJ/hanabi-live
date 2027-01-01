@@ -66,7 +66,7 @@ describe("desktop notifications", () => {
 
     send("It is your turn.", "turn");
 
-    expect(notification).toHaveBeenCalledWith("Hanab Live: It is your turn.", {
+    expect(notification).toHaveBeenCalledWith("Hanab Party: It is your turn.", {
       icon: "/public/img/favicon-32x32.png",
       tag: "turn",
     });
