@@ -7,9 +7,7 @@ import {
 } from "@hanabi-live/client-core/cardArt/constants.ts";
 import { SuitFace } from "@hanabi-live/client-core/cardArt/SuitFace.tsx";
 import { CopyVariantNameButton } from "@hanabi-live/client-core/CopyVariantNameButton.tsx";
-import {
-  tooltipRef,
-} from "@hanabi-live/client-core/tooltipRef.ts";
+import { tooltipRef } from "@hanabi-live/client-core/tooltipRef.ts";
 import { escapeHtml } from "@hanabi-live/client-core/utils.ts";
 import {
   findTypedVariantRecipe,
@@ -24,13 +22,18 @@ import {
   suitFlagSchema,
   VALID_SUIT_INDEXES,
 } from "@hanabi-live/game";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckedInput } from "../CheckedInput.tsx";
 import { ROW_CONTROL_HEIGHT_CLASS } from "../LobbyRows.tsx";
-import { BuilderDragCard, DECK_GAP, getBuilderPreviewOffset, useDeckLayout } from "./BuilderSuitDeck.tsx";
-import type { BuilderDragPreview } from "./BuilderSuitDeck.tsx";
 import { useTooltipMenu } from "../useTooltipMenu.ts";
+import type { BuilderDragPreview } from "./BuilderSuitDeck.tsx";
+import {
+  BuilderDragCard,
+  DECK_GAP,
+  getBuilderPreviewOffset,
+  useDeckLayout,
+} from "./BuilderSuitDeck.tsx";
 import {
   getChangeBlockReason,
   getReverseBlockReason,
@@ -122,19 +125,19 @@ export function Deck({
             id !== undefined && (
               <DeckCard
                 cardWidth={cardWidth}
-                dropTarget={preview?.target === suitIndex}
-                onPreview={setPreview}
-                previewOffset={getBuilderPreviewOffset(preview, suitIndex)}
                 choice={choice}
                 choose={choose}
+                dropTarget={preview?.target === suitIndex}
                 id={id}
                 key={id}
                 onDarkSwap={() => {
                   setReopenId(getOtherVersion(id));
                 }}
+                onPreview={setPreview}
                 onReopened={() => {
                   setReopenId(undefined);
                 }}
+                previewOffset={getBuilderPreviewOffset(preview, suitIndex)}
                 reopen={reopenId === id}
                 suitIndex={suitIndex}
                 variant={variant}
@@ -261,7 +264,7 @@ export function NameField({
 
   /** Whether a table gets another variant, which strikes through the name. */
   readonly replaced: boolean;
-}) {
+}): React.JSX.Element {
   const ref = useRef<HTMLInputElement>(null);
 
   /**
@@ -520,7 +523,9 @@ function DeckCard({
         onPreview={onPreview}
         previewOffset={previewOffset}
       >
-        {suit !== undefined && <SuitFace cardWidth={cardWidth} suit={suit} variant={variant} />}
+        {suit !== undefined && (
+          <SuitFace cardWidth={cardWidth} suit={suit} variant={variant} />
+        )}
       </BuilderDragCard>
       {createPortal(
         <SuitMenu

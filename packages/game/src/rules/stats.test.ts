@@ -26,35 +26,35 @@ test("counts expert hint plays before the final round, including partial stacks"
   // Seven plays fit before the final round. The first stack gives hints at 1 and 2; the second
   // gives one at 5. All three are usable.
   expect(
-    getCluesStillUsable(
-      0,
-      [0, 0],
-      [5, 5],
-      5,
-      8,
-      3,
-      1,
-      1,
-      0,
-      [5, 5],
-      [[1, 2], [5]],
-    ),
+    getCluesStillUsable({
+      score: 0,
+      scorePerStack: [0, 0],
+      maxScorePerStack: [5, 5],
+      stackSize: 5,
+      deckSize: 8,
+      endGameLength: 3,
+      discardClueTokenValue: 1,
+      suitCompleteClueTokenValue: 1,
+      currentClues: 0,
+      stackSizes: [5, 5],
+      cluePlayPositions: [[1, 2], [5]],
+    }),
   ).toBe(3);
   // Only rank 2 remains attainable in the first stack; its rank 1 hint is already spent.
   expect(
-    getCluesStillUsable(
-      1,
-      [1, 0],
-      [2, 5],
-      5,
-      3,
-      3,
-      1,
-      1,
-      0,
-      [5, 5],
-      [[1, 2], []],
-    ),
+    getCluesStillUsable({
+      score: 1,
+      scorePerStack: [1, 0],
+      maxScorePerStack: [2, 5],
+      stackSize: 5,
+      deckSize: 3,
+      endGameLength: 3,
+      discardClueTokenValue: 1,
+      suitCompleteClueTokenValue: 1,
+      currentClues: 0,
+      stackSizes: [5, 5],
+      cluePlayPositions: [[1, 2], []],
+    }),
   ).toBe(1);
 });
 

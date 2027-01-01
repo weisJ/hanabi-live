@@ -8,11 +8,11 @@ import { CLOSE_DURATION_IN_MILLISECONDS } from "@hanabi-live/client-core/Tooltip
 import { defaultSettings } from "@hanabi-live/data";
 import type { Rank, SuitIndex } from "@hanabi-live/game";
 import {
-  START_CARD_RANK,
-  getDefaultVariant,
   DEFAULT_CARD_RANKS,
+  START_CARD_RANK,
   doesCardMatchClueColor,
   expertRulesSchema,
+  getDefaultVariant,
   getRecipeDeck,
   getVariantByRecipe,
 } from "@hanabi-live/game";
@@ -76,6 +76,8 @@ function waitForBubbleToClose() {
 }
 
 beforeEach(() => {
+  // These DOM tests do not check canvas pixels; jsdom does not implement Path2D.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   vi.useFakeTimers();
   stubResizeObserver();
   animations = stubAnimate();
@@ -377,25 +379,13 @@ test.each([
   (_label, colors) => {
     const variant = expertColorVariant(colors);
     const { container, rerender } = render(
-      <CardFace
-        rank={3}
-        suitIndex={0}
-        variant={variant}
-        width={100}
-      />,
+      <CardFace rank={3} suitIndex={0} variant={variant} width={100} />,
       { wrapper: StoreProvider },
     );
     expect(
       container.querySelectorAll(":scope [data-color-triangles] polygon"),
     ).toHaveLength(colors.length * 2);
-    rerender(
-      <CardFace
-        rank={4}
-        suitIndex={0}
-        variant={variant}
-        width={100}
-      />,
-    );
+    rerender(<CardFace rank={4} suitIndex={0} variant={variant} width={100} />);
     expect(container.querySelector("[data-color-triangles]")).toBeNull();
   },
 );
@@ -405,12 +395,7 @@ test.each(["r", "cardinal", "wh"])(
   (recipe) => {
     const variant = expertColorVariant([], recipe);
     const { container } = render(
-      <CardFace
-        rank={3}
-        suitIndex={0}
-        variant={variant}
-        width={100}
-      />,
+      <CardFace rank={3} suitIndex={0} variant={variant} width={100} />,
       { wrapper: StoreProvider },
     );
     const polygons = container.querySelectorAll<SVGPolygonElement>(
@@ -422,15 +407,13 @@ test.each(["r", "cardinal", "wh"])(
 );
 
 test("uses the colorblind fill for a changed single clue color", () => {
-  store.dispatch(settingsChanged({...defaultSettings, colorblindMode: true}));
+  store.dispatch(settingsChanged({
+    ...defaultSettings,
+    colorblindMode: true,
+  }));
   const variant = expertColorVariant(["Blue"]);
   const { container } = render(
-    <CardFace
-      rank={3}
-      suitIndex={0}
-      variant={variant}
-      width={100}
-    />,
+    <CardFace rank={3} suitIndex={0} variant={variant} width={100} />,
     { wrapper: StoreProvider },
   );
   const polygons = container.querySelectorAll<SVGPolygonElement>(
@@ -443,13 +426,7 @@ test("uses the colorblind fill for a changed single clue color", () => {
 test("keeps custom clue colors off a hidden card", () => {
   const variant = expertColorVariant(["Blue"], "cardinal");
   const { container } = render(
-    <CardFace
-      hidden
-      rank={3}
-      suitIndex={0}
-      variant={variant}
-      width={100}
-    />,
+    <CardFace hidden rank={3} suitIndex={0} variant={variant} width={100} />,
     { wrapper: StoreProvider },
   );
   expect(container.querySelector("[data-color-triangles]")).toBeNull();
@@ -459,12 +436,7 @@ test.each(["cardinal", "geas"])("keeps normal %s corner segments", (recipe) => {
   const variant = getRecipeDeck(recipe);
   const count = variant.suits[0]?.clueColors.length ?? 0;
   const { container } = render(
-    <CardFace
-      rank={3}
-      suitIndex={0}
-      variant={variant}
-      width={100}
-    />,
+    <CardFace rank={3} suitIndex={0} variant={variant} width={100} />,
     { wrapper: StoreProvider },
   );
   expect(
@@ -529,12 +501,7 @@ test("keeps normal Prism matching when the expert clue palette has another order
     }),
   };
   const { container } = render(
-    <CardFace
-      rank={1}
-      suitIndex={5}
-      variant={variant}
-      width={100}
-    />,
+    <CardFace rank={1} suitIndex={5} variant={variant} width={100} />,
     { wrapper: StoreProvider },
   );
   expect(container.querySelector("[data-color-triangles]")).toBeNull();

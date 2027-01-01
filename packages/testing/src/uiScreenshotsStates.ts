@@ -4,8 +4,8 @@
 
 import { IDLE_WARNING_MS, MAX_CHAT_LENGTH } from "@hanabi-live/data";
 import type { CardOrder, PlayerIndex } from "@hanabi-live/game";
-import { DEFAULT_VARIANT_RECIPE } from "@hanabi-live/game";
-import { SECOND_IN_MILLISECONDS } from "complete-common";
+import { DEFAULT_VARIANT_RECIPE, getNameRecipe } from "@hanabi-live/game";
+import { assertDefined, SECOND_IN_MILLISECONDS } from "complete-common";
 import type { Page } from "playwright";
 import type { Cast } from "./uiScreenshotsCast.ts";
 import {
@@ -149,6 +149,328 @@ function leaderButton(page: Page, cast: Cast) {
 /** A text of the given length in characters, such as a chat message. */
 function longText(length: number) {
   return "The quick brown fox. ".repeat(length).slice(0, length);
+}
+
+/** An expert deck with per-rank colors, including normal red ranks and Prism overrides. */
+function expertFixtureRecipe(): string {
+  const recipe = getNameRecipe(
+    "Expert r[||1:,2:,3:P]-y-g-b-p-pr[||1:RY,2:YG,3:GB,4:BP,5:RP]",
+  );
+  assertDefined(recipe, "The expert screenshot variant must parse.");
+  return recipe;
+}
+const EXPERT_VARIANT_RECIPE = expertFixtureRecipe();
+
+async function prepareExpertBuilder(page: Page) {
+  await clickNav(page, "create-game");
+  await page.selectOption("#create-game-variant-dropdown1", "No Variant");
+  const build = page.getByRole("button", {
+    name: "Build a variant",
+    exact: true,
+  });
+  if ((await build.getAttribute("aria-expanded")) !== "true") {
+    await build.click();
+  }
+  await page.getByText("Expert mode", { exact: true }).click();
+  const editor = page.locator("[data-expert-builder]");
+  await editor
+    .getByRole("button", {
+      name: "Add a suit",
+      exact: true,
+    })
+    .click();
+  await editor
+    .getByRole("dialog", {
+      name: "Add a suit",
+      exact: true,
+    })
+    .getByRole("button", {
+      name: "Cardinal",
+      exact: true,
+    })
+    .click();
+  await editor
+    .locator('[data-expert-rank="1"]')
+    .getByText("Gives a hint", { exact: true })
+    .click();
+  for (const color of ["Purple", "Red"]) {
+    await editor
+      .getByRole("button", {
+        name: `Remove color clue ${color} from rank 1`,
+        exact: true,
+      })
+      .click();
+  }
+  await editor
+    .getByRole("button", {
+      name: "Remove a copy of rank 5",
+      exact: true,
+    })
+    .click();
+  for (const rank of [1, 2, 3, 4]) {
+    for (let copy = 0; copy < 2; copy++) {
+      await editor
+        .getByRole("button", {
+          name: `Remove a copy of rank ${rank}`,
+          exact: true,
+        })
+        .click();
+    }
+  }
+  if (
+    !(await editor
+      .getByRole("button", {
+        name: "Remove a copy of rank 1",
+        exact: true,
+      })
+      .isDisabled())
+  ) {
+    throw new Error("The last card type must keep at least one copy.");
+  }
+  await editor
+    .getByRole("button", {
+      name: "Move rank 3 earlier",
+      exact: true,
+    })
+    .click();
+  await editor
+    .getByRole("button", {
+      name: "Remove color clue Red from rank 3",
+      exact: true,
+    })
+    .click();
+  await editor.scrollIntoViewIfNeeded();
+  await settle(page);
+}
+
+/** Adjacent expert controls keep equal heights even when their labels use smaller text. */
+async function checkExpertButtonHeights(page: Page) {
+  const mismatches = await page
+    .locator("[data-expert-button-row]")
+    .evaluateAll((rows: readonly Element[]) =>
+      rows
+        .filter((row) => {
+          const heights = [...row.querySelectorAll("button")].map(
+            (button) => button.getBoundingClientRect().height,
+          );
+          return (
+            heights.length > 1
+            && Math.max(...heights) - Math.min(...heights) > 1
+          );
+        })
+        .map((row) => row.getAttribute("aria-label") ?? row.textContent),
+    );
+  if (mismatches.length > 0) {
+    throw new Error(
+      `Expert buttons have different heights: ${mismatches.join(", ")}`,
+    );
+  }
+  const layout = await page
+    .locator("[data-expert-builder]")
+    .evaluate((editor) => {
+      const suit = editor
+        .querySelector(':scope [aria-label="Expert suits"] [data-deck-index]')
+        ?.getBoundingClientRect();
+      const rows = [...editor.querySelectorAll("[data-expert-rank]")];
+      return {
+        suitWidth: suit?.width,
+        rows: rows.map((row) => {
+          const card = row
+            .querySelector('[aria-label^="Drag rank"]')
+            ?.getBoundingClientRect();
+          const controls = row
+            .querySelector("[data-expert-rank-controls]")
+            ?.getBoundingClientRect();
+          const up = row
+            .querySelector('[aria-label$="earlier"]')
+            ?.getBoundingClientRect();
+          const down = row
+            .querySelector('[aria-label$="later"]')
+            ?.getBoundingClientRect();
+          const count = row
+            .querySelector('[aria-label^="Copies of rank"]')
+            ?.getBoundingClientRect();
+          const inverted = row
+            .querySelector('input[type="checkbox"]')
+            ?.parentElement?.getBoundingClientRect();
+          return {
+            top: row.getBoundingClientRect().top,
+            cardWidth: card?.width,
+            cardRight: card?.right,
+            cardTop: card?.top,
+            cardBottom: card?.bottom,
+            upTop: up?.top,
+            upBottom: up?.bottom,
+            downTop: down?.top,
+            downBottom: down?.bottom,
+            countRight: count?.right,
+            invertedLeft: inverted?.left,
+            controlsLeft: controls?.left,
+          };
+        }),
+      };
+    });
+  for (const [index, row] of layout.rows.entries()) {
+    const previous = layout.rows[index - 1];
+    if (previous !== undefined && row.top <= previous.top) {
+      throw new Error("Expert ranks are not stacked vertically.");
+    }
+    if (
+      row.cardRight !== undefined
+      && row.controlsLeft !== undefined
+      && row.controlsLeft < row.cardRight
+    ) {
+      throw new Error("Expert controls are not to the right of their card.");
+    }
+    if (
+      row.cardTop === undefined
+      || row.cardBottom === undefined
+      || row.upTop === undefined
+      || row.upBottom === undefined
+      || row.downTop === undefined
+      || row.downBottom === undefined
+    ) {
+      throw new Error("An expert rank preview or move button is missing.");
+    }
+    if ((page.viewportSize()?.width ?? 0) <= 600) {
+      if (row.upBottom > row.cardTop || row.downTop < row.cardBottom) {
+        throw new Error(
+          "The mobile card preview is not between its move buttons.",
+        );
+      }
+    } else {
+      if (
+        Math.abs(row.upTop - row.cardTop) > 1
+        || Math.abs(row.downBottom - row.cardBottom) > 1
+      ) {
+        throw new Error(
+          `Rank move buttons do not align with the card boundaries: top ${row.upTop - row.cardTop}px; bottom ${row.downBottom - row.cardBottom}px`,
+        );
+      }
+      if (
+        row.invertedLeft !== undefined
+        && row.countRight !== undefined
+        && row.invertedLeft - row.countRight < 16
+      ) {
+        throw new Error(
+          "The count and Inverted checkbox need more horizontal space.",
+        );
+      }
+    }
+    if (
+      (page.viewportSize()?.width ?? 0) <= 600
+      && row.cardWidth !== layout.suitWidth
+    ) {
+      throw new Error(
+        "Mobile rank previews do not match the suit preview width.",
+      );
+    }
+  }
+}
+
+/** Selects an ordered deck, with an optional suggestion, for the builder and its card menu. */
+async function prepareVariantBuilder(page: Page) {
+  await clickNav(page, "create-game");
+  await page.selectOption("#create-game-variant-dropdown1", "No Variant");
+  const build = page.getByRole("button", {
+    name: "Build a variant",
+    exact: true,
+  });
+  if ((await build.getAttribute("aria-expanded")) !== "true") {
+    await build.click();
+  }
+  const builder = page.locator("#create-game-variant-builder");
+  // Select every suit explicitly. Removing normal suits never fills their places.
+  for (const name of ["Yellow", "Green", "Blue", "Purple"]) {
+    await builder
+      .getByRole("button", {
+        name,
+        exact: true,
+      })
+      .last()
+      .click();
+  }
+  await builder
+    .getByRole("button", {
+      name: "Rainbow",
+      exact: true,
+    })
+    .click();
+  await builder
+    .getByRole("button", {
+      name: "Black",
+      exact: true,
+    })
+    .click();
+  // Tomato makes Red ambiguous too, so the builder suggests another recipe. It is in the picker of
+  // colored suits.
+  for (const name of ["Add a colored suit", "Tomato"]) {
+    await builder
+      .getByRole("button", {
+        name,
+        exact: true,
+      })
+      .click();
+  }
+  // Pink goes on the ones and Brown on the fives, each from the picker of its rank, which closes
+  // again.
+  for (const name of [
+    "More rules for the ones",
+    "Pink Ones",
+    "More rules for the ones",
+    "More rules for the fives",
+    "Brown Fives",
+    "More rules for the fives",
+  ]) {
+    await builder
+      .getByRole("button", {
+        name,
+        exact: true,
+      })
+      .click();
+  }
+  // The suggestion stays separate from the selected ordered recipe.
+  await page
+    .locator("#create-game-variant-dropdown1")
+    .locator("option", {
+      hasText: "[r-ra-bk-tomato_1pi_5br]",
+    })
+    .waitFor({ state: "attached" });
+  await builder.getByText("Equivalent game:").waitFor();
+  // Drag Rainbow past Black. This also checks that a drag does not open the card's menu.
+  const rainbow = builder.locator('[data-deck-index="1"]');
+  const black = builder.locator('[data-deck-index="2"]');
+  await rainbow.scrollIntoViewIfNeeded();
+  const from = await rainbow.boundingBox();
+  const to = await black.boundingBox();
+  if (from === null || to === null) {
+    throw new Error("The deck cards are not on the screen.");
+  }
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+    steps: DRAG_STEPS,
+  });
+  await page.mouse.up();
+  if (await page.getByRole("dialog").isVisible()) {
+    throw new Error("Dragging a deck card opened its menu.");
+  }
+  await page
+    .locator("#create-game-variant-dropdown1")
+    .locator("option", {
+      hasText: "[r-bk-ra-tomato_1pi_5br]",
+    })
+    .waitFor({ state: "attached" });
+  await builder.getByText("Equivalent game:").waitFor();
+  await builder.evaluate((element) => {
+    element.scrollIntoView({ block: "start" });
+    const header = document.querySelector("#header");
+    const box = element.closest<HTMLElement>(".box");
+    if (box !== null) {
+      box.scrollTop -= header?.getBoundingClientRect().height ?? 0;
+    }
+  });
+  await settle(page);
 }
 
 export function getStates(): readonly State[] {
@@ -384,83 +706,191 @@ export function getStates(): readonly State[] {
       },
     },
     {
-      // The variant builder, with two special suits and two special ranks that it combines into one
-      // variant.
       name: "create-game-variant-builder",
+      prepare: prepareVariantBuilder,
+      cleanup: async (page) => {
+        await page.selectOption("#create-game-variant-dropdown1", "No Variant");
+        await settle(page);
+      },
+    },
+    {
+      name: "create-game-expert-builder",
+      hover: async (page) => {
+        await page.locator("[data-expert-builder]").evaluate((element) => {
+          element.scrollIntoView({ block: "start" });
+        });
+        await checkExpertButtonHeights(page);
+      },
+      path: "/",
+      isolated: true,
       prepare: async (page) => {
-        await clickNav(page, "create-game");
-        await page.click('button[aria-label="Build a variant"]');
-        const builder = page.locator("#create-game-variant-builder");
-        for (const name of ["Yellow", "Green", "Blue", "Purple"]) {
-          await builder
-            .getByRole("button", { name, exact: true })
-            .last()
-            .click();
-        }
-        await builder
-          .getByRole("button", {
-            name: "Rainbow",
-            exact: true,
-          })
-          .click();
-        await builder
-          .getByRole("button", {
-            name: "Black",
-            exact: true,
-          })
-          .click();
-        // Tomato makes Red ambiguous too, so the table gets another variant. It is in the picker of
-        // colored suits.
-        for (const name of ["Add a colored suit", "Tomato"]) {
-          await builder
-            .getByRole("button", {
-              name,
-              exact: true,
-            })
-            .click();
-        }
-        // Pink goes on the ones and Brown on the fives, each from the picker of its rank, which
-        // closes again.
-        for (const name of [
-          "More rules for the ones",
-          "Pink Ones",
-          "More rules for the ones",
-          "More rules for the fives",
-          "Brown Fives",
-          "More rules for the fives",
-        ]) {
-          await builder
-            .getByRole("button", {
-              name,
-              exact: true,
-            })
-            .click();
-        }
-        // The dropdown shows the variant that the builder chose, and the builder shows the variant
-        // that a table with it gets, which the server creates when a table uses it.
+        await prepareExpertBuilder(page);
         await page
-          .locator("#create-game-variant-dropdown1")
-          .locator("option", {
-            hasText: "[r-ra-bk-tomato_1pi_5br]",
+          .getByRole("button", {
+            name: "Edit the name of the variant",
+            exact: true,
           })
-          .waitFor({ state: "attached" });
-        await builder.getByText("Equivalent game:").waitFor();
-        // The menu of a deck card, which makes its suit dark, reversed, or inverted. The deck comes
-        // before the suit buttons of the same name.
-        await builder
+          .click();
+        const field = page.getByRole("textbox", {
+          name: "Variant name",
+          exact: true,
+        });
+        await field.fill(
+          "Expert[||1:-:12,2:-:23,3:-:34,4:-:45,5:-:15] r-y-g-b-p",
+        );
+        await field.press("Enter");
+        await field.waitFor({ state: "hidden" });
+        await settle(page);
+      },
+    },
+    {
+      name: "create-game-expert-appearance-tooltip",
+      path: "/",
+      isolated: true,
+      prepare: prepareExpertBuilder,
+      hover: async (page) => {
+        await hoverForTooltip(
+          page,
+          page.getByRole("button", {
+            name: "Change appearance of Cardinal",
+            exact: true,
+          }),
+        );
+      },
+    },
+    {
+      name: "create-game-expert-suit-picker",
+      hover: async (page) => {
+        await page
+          .getByRole("button", {
+            name: "Edit the name of the variant",
+            exact: true,
+          })
+          .evaluate((element) => {
+            element.parentElement?.scrollIntoView({ block: "start" });
+          });
+      },
+      path: "/",
+      isolated: true,
+      prepare: async (page) => {
+        await prepareExpertBuilder(page);
+        await page
+          .getByRole("button", {
+            name: "Add a suit",
+            exact: true,
+          })
+          .click();
+        await page
+          .getByRole("dialog", {
+            name: "Add a suit",
+            exact: true,
+          })
+          .scrollIntoViewIfNeeded();
+        await settle(page);
+      },
+    },
+    {
+      name: "create-game-expert-clue-picker",
+      hover: async (page) => {
+        await page
+          .locator(
+            '[role="dialog"][aria-label="Select color clues for rank 1"]',
+          )
+          .scrollIntoViewIfNeeded();
+      },
+      path: "/",
+      isolated: true,
+      prepare: async (page) => {
+        await prepareExpertBuilder(page);
+        await page
+          .getByRole("button", {
+            name: "Add a color clue to rank 1",
+            exact: true,
+          })
+          .click();
+        await page
+          .getByRole("dialog", {
+            name: "Select color clues for rank 1",
+            exact: true,
+          })
+          .scrollIntoViewIfNeeded();
+        await settle(page);
+      },
+    },
+    {
+      name: "create-game-expert-normal-warning",
+      hover: async (page) => {
+        await page.locator('[role="alertdialog"]').scrollIntoViewIfNeeded();
+      },
+      path: "/",
+      isolated: true,
+      prepare: async (page) => {
+        await prepareExpertBuilder(page);
+        await page.getByText("Expert mode", { exact: true }).click();
+        await page.getByRole("alertdialog").scrollIntoViewIfNeeded();
+        await settle(page);
+      },
+    },
+    {
+      name: "create-game-variant-builder-drag",
+      path: "/",
+      isolated: true,
+      prepare: prepareVariantBuilder,
+      hover: async (page) => {
+        // End the previous width's drag outside the deck before starting this one.
+        await page.mouse.up();
+        const builder = page.locator("#create-game-variant-builder");
+        const card = builder.locator('[data-deck-index="0"]');
+        await card.scrollIntoViewIfNeeded();
+        const from = await card.boundingBox();
+        const to = await builder.locator('[data-deck-index="2"]').boundingBox();
+        if (from === null || to === null) {
+          throw new Error("The deck cards are not on the screen.");
+        }
+        // Hold the card near its top, so the gap remains visible above it.
+        await page.mouse.move(
+          from.x + from.width / 2,
+          from.y + from.height * 0.15,
+        );
+        await page.mouse.down();
+        await page.mouse.move(to.x + to.width / 2, to.y + to.height * 0.9, {
+          steps: DRAG_STEPS,
+        });
+        await builder.locator("[data-deck-placeholder]").waitFor();
+        const shifted = await builder
+          .locator('[data-deck-index="1"]')
+          .boundingBox();
+        const gap = await builder
+          .locator("[data-deck-placeholder]")
+          .boundingBox();
+        if (
+          shifted === null
+          || gap === null
+          || Math.abs(shifted.x - from.x) > 1
+          || Math.abs(gap.x - to.x) > 1
+        ) {
+          throw new Error("The deck did not leave a gap at the drop position.");
+        }
+      },
+      cleanup: async (page) => {
+        await page.mouse.up();
+      },
+    },
+    {
+      name: "create-game-variant-builder-suit-menu",
+      path: "/",
+      isolated: true,
+      prepare: async (page) => {
+        await prepareVariantBuilder(page);
+        await page
+          .locator("#create-game-variant-builder")
           .getByRole("button", {
             name: "Rainbow",
             exact: true,
           })
           .first()
           .click();
-        // The menu is in the site's tooltip, outside of the builder.
         await page.getByRole("dialog").waitFor();
-        await settle(page);
-      },
-      // The form remembers its variant, which the other states need to be the default.
-      cleanup: async (page) => {
-        await page.selectOption("#create-game-variant-dropdown1", "No Variant");
         await settle(page);
       },
     },
@@ -807,6 +1237,71 @@ export function getStates(): readonly State[] {
     // Bob's game with five players in a variant with suits of two colors, so that each play stack
     // has a label beside it with its letter in notes, and the empty stacks show the triangles of
     // their colors. The tooltip of the first label names its suit.
+    {
+      name: "classic-expert-stacks",
+      path: "/",
+      isolated: true,
+      hover: async (page) => {
+        await settle(page);
+        await page.evaluate(() => {
+          const { cardImages } = (
+            globalThis as unknown as {
+              globals: { cardImages: ReadonlyMap<string, HTMLCanvasElement> };
+            }
+          ).globals;
+          for (const rank of [1, 2, 4, 5]) {
+            const image = cardImages.get(`card-Red-${rank}`);
+            if (image === undefined) {
+              throw new Error("Missing red card image.");
+            }
+            const copy = globalThis.document.createElement("canvas");
+            copy.width = image.width;
+            copy.height = image.height;
+            const context = copy.getContext("2d", { willReadFrequently: true });
+            if (context === null) {
+              throw new Error("Missing card canvas context.");
+            }
+            context.drawImage(image, 0, 0);
+            const corner = context.getImageData(
+              image.width - 20,
+              20,
+              1,
+              1,
+            ).data;
+            const base = context.getImageData(image.width / 2, 20, 1, 1).data;
+            if (rank <= 2) {
+              if (corner.some((value) => value !== 255)) {
+                throw new Error(
+                  `Red ${rank} must have a white corner, got ${corner.join(", ")}.`,
+                );
+              }
+            } else if (corner.some((value, index) => value !== base[index])) {
+              throw new Error(`Red ${rank} has a redundant corner color.`);
+            }
+          }
+        });
+        const point = await page.evaluate(getPlayedCardCenter, true);
+        await page.mouse.move(point.x, point.y);
+        await page.locator(TOOLTIP_SELECTOR).waitFor();
+      },
+      setup: async (cast) => {
+        await cast.startBobsGame(5, { variantRecipe: EXPERT_VARIANT_RECIPE });
+      },
+      prepare: async (page) => {
+        await showClassic(page);
+      },
+    },
+    {
+      name: "new-ui-expert-stacks",
+      path: "/",
+      isolated: true,
+      setup: async (cast) => {
+        await cast.startBobsGame(5, { variantRecipe: EXPERT_VARIANT_RECIPE });
+      },
+      hover: async (page) => {
+        await hoverForTooltip(page, page.locator("[data-stack-slot]").first());
+      },
+    },
     {
       name: "new-ui-suit-labels",
       isolated: true,

@@ -1,9 +1,14 @@
 //! The name of each variant, which the server makes from its recipe.
 
-use crate::catalog::{build_variant, does_card_match_clue, num_copies_of_card, recipe_catalog_suit, takes_own_color};
+use crate::catalog::{
+    build_variant, does_card_match_clue, num_copies_of_card, recipe_catalog_suit, takes_own_color,
+};
 use crate::{ClueType, int};
 use anyhow::{Result, ensure};
-use hanabi_protocol::{EXPERT_COLOR_CODES, ExpertRules, ExpertSuit, MAX_RANK, MIN_RANK, MIX_NAMES, NORMAL_SUIT_IDS, RANK_WORDS, RECIPE_FLAG_NAME_ENTRIES, RankModifier, RankRule, Recipe, RecipeFlag, RecipeSuit, SUIT_SETS, SuitFlag, TOTALLY_BLIND,
+use hanabi_protocol::{
+    EXPERT_COLOR_CODES, ExpertRules, ExpertSuit, MAX_RANK, MIN_RANK, MIX_NAMES, NORMAL_SUIT_IDS,
+    RANK_WORDS, RECIPE_FLAG_NAME_ENTRIES, RankModifier, RankRule, Recipe, RecipeFlag, RecipeSuit,
+    SUIT_SETS, SuitFlag, TOTALLY_BLIND,
 };
 
 fn rank_word(rank: i32) -> String {
@@ -775,7 +780,7 @@ mod tests {
             ("ruby-geas-pi", "Ruby & Geas & Pink (3 Suits)"),
             ("r-y-ruby-bk", "Ruby & Black (4 Suits)"),
             (
-                "peach-cardinal-lime-cyan-indigo-br",
+                "peach-lime-cyan-indigo-cardinal-br",
                 "Dual-Color & Brown (6 Suits)",
             ),
             // Only the sets of curated variants and of Matryoshka take one name.

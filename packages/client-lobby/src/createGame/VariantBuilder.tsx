@@ -234,30 +234,30 @@ export function VariantBuilder({
         </div>
       )}
       {choice.expert === undefined ? (
-      <Deck
-        choice={choice}
-        choose={choose}
-        incompleteReason={incompleteReason}
-        onApply={
-          tableVariant === undefined
-            ? undefined
-            : () => {
-                choose(getChoice(tableVariant.recipe));
-              }
-        }
-        onRecipe={(found) => {
-          choose(getChoice(found));
-        }}
-        onReset={
-          recipe === DEFAULT_VARIANT_RECIPE
-            ? undefined
-            : () => {
-                choose(getChoice(DEFAULT_VARIANT_RECIPE));
-              }
-        }
-        tableVariantName={tableVariant?.name}
-        variant={deck}
-      />
+        <Deck
+          choice={choice}
+          choose={choose}
+          incompleteReason={incompleteReason}
+          onApply={
+            tableVariant === undefined
+              ? undefined
+              : () => {
+                  choose(getChoice(tableVariant.recipe));
+                }
+          }
+          onRecipe={(found) => {
+            choose(getChoice(found));
+          }}
+          onReset={
+            recipe === DEFAULT_VARIANT_RECIPE
+              ? undefined
+              : () => {
+                  choose(getChoice(DEFAULT_VARIANT_RECIPE));
+                }
+          }
+          tableVariantName={tableVariant?.name}
+          variant={deck}
+        />
       ) : (
         <ExpertBuilder
           choice={choice}

@@ -26,17 +26,13 @@ describe("gain", () => {
       if (recipe === undefined) {
         throw new Error("Missing expert recipe.");
       }
-      const variant = createVariant(
-        COLORS_MAP,
-        SUITS_MAP,
-        {
-          name,
-          suits: ["Red"],
-          expert: parseRecipe(recipe).expert,
-        },
-        DEFAULT_VARIANT.id,
+      const variant = createVariant(COLORS_MAP, SUITS_MAP, {
+        id: DEFAULT_VARIANT.id,
         recipe,
-      );
+        name,
+        suits: ["Red"],
+        expert: parseRecipe(recipe).expert,
+      });
       expect(
         getNewClueTokensAfterAction(play(0, 0, 0, rank), 0, variant, complete),
       ).toBe(expected);

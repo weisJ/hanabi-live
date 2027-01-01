@@ -37,19 +37,15 @@ const expert: ExpertRules = {
     },
   ],
 };
-const variant = createVariant(
-  COLORS_MAP,
-  SUITS_MAP,
-  {
-    name: "Expert test",
-    suits: ["Red"],
-    expert,
-    clueColors: expert.clueColors,
-    clueRanks: expert.clueRanks,
-  },
-  DEFAULT_VARIANT_ID,
-  "test",
-);
+const variant = createVariant(COLORS_MAP, SUITS_MAP, {
+  id: DEFAULT_VARIANT_ID,
+  recipe: "r",
+  name: "Expert test",
+  suits: ["Red"],
+  expert,
+  clueColors: expert.clueColors,
+  clueRanks: expert.clueRanks,
+});
 const suitIndex = 0 as SuitIndex;
 
 describe("expert card rules", () => {
@@ -69,31 +65,27 @@ describe("expert card rules", () => {
       })),
     };
     function make(copies: number, recipe = "test") {
-      return createVariant(
-        COLORS_MAP,
-        SUITS_MAP,
-        {
-          name: "Derived clues",
-          suits: ["Red"],
-          expert: {
-            ...configured,
-            suits: configured.suits.map((entry) => ({
-              cards: entry.cards.map((card) =>
-                card.rank === 2
-                  ? {
-                      ...card,
-                      copies,
-                    }
-                  : card,
-              ),
-            })),
-          },
-          clueColors: [],
-          clueRanks: [],
-        },
-        DEFAULT_VARIANT_ID,
+      return createVariant(COLORS_MAP, SUITS_MAP, {
+        id: DEFAULT_VARIANT_ID,
         recipe,
-      );
+        name: "Derived clues",
+        suits: ["Red"],
+        expert: {
+          ...configured,
+          suits: configured.suits.map((entry) => ({
+            cards: entry.cards.map((card) =>
+              card.rank === 2
+                ? {
+                    ...card,
+                    copies,
+                  }
+                : card,
+            ),
+          })),
+        },
+        clueColors: [],
+        clueRanks: [],
+      });
     }
     expect(make(0).clueColors.map((color) => color.name)).toEqual(["Yellow"]);
     expect(make(0).clueRanks).toEqual([5]);

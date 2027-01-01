@@ -68,7 +68,7 @@ export function getSmallDeckBlockReason(
   choice: Choice,
   next: Choice,
 ): string | undefined {
-  if (next.suits.length === 0) return "A deck needs at least one suit.";
+  if (next.suits.length === 0) {return "A deck needs at least one suit.";}
   const cards = getDeckSize(next);
   return cards <= MIN_CARDS_DEALT && cards < getDeckSize(choice)
     ? `This deck would have ${cards} ${pluralize(cards, "card")}, too few to deal to ${MIN_PLAYERS} players.`
@@ -230,10 +230,7 @@ function leavesNoTouch(choice: Choice, flag: RecipeFlag): boolean {
 
 /** Why no suit of a choice can be reversed, if a rule of the choice plays every suit one way. */
 export function getReverseBlockReason(choice: Choice): string | undefined {
-  if (choice.flags.has("sudoku")) {
-    return "In Sudoku, every stack goes up.";
-  }
-  return undefined;
+  return choice.flags.has("sudoku") ? "In Sudoku, every stack goes up." : undefined;
 }
 
 /**
@@ -278,7 +275,7 @@ export function getUselessReverseReason(
   choice: Choice,
   id: string,
 ): string | undefined {
-  if (!requiresDistinctGameplay()) return undefined;
+  if (!requiresDistinctGameplay()) {return undefined;}
   const suitIndex = VALID_SUIT_INDEXES.find(
     (index) => index === getDeckSuitIds(choice).indexOf(id),
   );
@@ -323,7 +320,7 @@ export function getUselessInvertReason(
   choice: Choice,
   id: string,
 ): string | undefined {
-  if (!requiresDistinctGameplay()) return undefined;
+  if (!requiresDistinctGameplay()) {return undefined;}
   const suit = getSuitsById().get(id);
   if (suit === undefined) {
     return undefined;
@@ -640,7 +637,11 @@ export function getFlagBlockReason(
   choice: Choice,
   flag: RecipeFlag,
 ): string | undefined {
-  if (choice.expert !== undefined && ["chimneys", "funnels", "oe", "sudoku", "syn", "updown"].includes(flag)) return "Edit card rules in the expert area. Switch to normal mode to change this rule.";
+  if (
+    choice.expert !== undefined
+    && ["chimneys", "funnels", "oe", "sudoku", "syn", "updown"].includes(flag)
+  )
+    {return "Edit card rules in the expert area. Switch to normal mode to change this rule.";}
 
   if (choice.flags.has(flag)) {
     return getChangeBlockReason(choice, toggleFlag(choice, flag));

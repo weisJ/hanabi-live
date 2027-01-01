@@ -2,7 +2,7 @@ import { CURATED_VARIANT_GROUPS } from "@hanabi-live/data";
 import { getNameRecipe, getRecipeName } from "@hanabi-live/game";
 import { expect, test } from "vitest";
 import { RULE_ICONS } from "./CuratedVariants.tsx";
-import { getRecipeDescription, getRecipeDeckSuits } from "./variantBuilder.ts";
+import { getRecipeDeckSuits, getRecipeDescription } from "./variantBuilder.ts";
 
 const CURATED_VARIANT_RECIPES: readonly string[] =
   CURATED_VARIANT_GROUPS.flatMap(({ recipes }) => recipes);

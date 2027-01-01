@@ -1,7 +1,5 @@
 import type { SuitIndex } from "../types/SuitIndex.ts";
-import {
-  getDiscardHelpers,
-} from "./deck.ts";
+import { getDiscardHelpers, getStartingDeckSize } from "./deck.ts";
 import { getStackSize } from "./playStacks.ts";
 // Functions to calculate game stats such as pace and efficiency.
 
@@ -29,7 +27,6 @@ import {
   getSuitCompleteClueTokenValue,
 } from "./clueTokens.ts";
 import type { CardCounts } from "./deck.ts";
-import { getStartingDeckSize } from "./deck.ts";
 import { isHandLocked } from "./hand.ts";
 import { reversibleGetMaxScorePerStack } from "./variants/reversible.ts";
 import { sudokuGetMaxScorePerStack } from "./variants/sudoku.ts";

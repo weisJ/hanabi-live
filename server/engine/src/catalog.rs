@@ -200,7 +200,8 @@ impl Variant {
     }
 
     pub fn has_reversed_suits(&self) -> bool {
-        self.expert.is_none() && (self.has(RecipeFlag::UpOrDown) || self.suits.iter().any(|s| s.reversed))
+        self.expert.is_none()
+            && (self.has(RecipeFlag::UpOrDown) || self.suits.iter().any(|s| s.reversed))
     }
 }
 

@@ -131,7 +131,7 @@ export function createVariant(
       ? undefined
       : normalizeExpertRules(variantDescription.expert);
   const recipeFlags =
-    recipe
+    variantDescription.recipe
       .split(EXPERT_RECIPE_SEPARATOR, 1)[0]
       ?.split(RECIPE_MODIFIER_SEPARATOR)
       .slice(1) ?? [];

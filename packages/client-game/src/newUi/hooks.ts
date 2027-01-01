@@ -22,6 +22,8 @@ import {
 import * as clock from "../clock.ts";
 import { onEscapeKey } from "./escapeKey.ts";
 
+import { useWindowSize } from "@hanabi-live/client-core/useWindowSize.ts";
+
 /**
  * A value that `read` gets from the players' clocks (see "../clock.ts"), which count outside of the
  * store. The component draws again only when the value changes, so only the components that show a
@@ -103,7 +105,6 @@ export function useElementSize(element: HTMLElement | null): {
   return size;
 }
 
-export { useWindowSize } from "@hanabi-live/client-core/useWindowSize.ts";
 
 /** How much the game screen grows with the window (see "screenScale.ts"). */
 export function useScreenScale(): number {
@@ -184,3 +185,5 @@ export function useNoteFontSize(): number {
     / screenScale
   );
 }
+
+export {useWindowSize} from "@hanabi-live/client-core/useWindowSize.ts";

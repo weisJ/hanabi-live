@@ -109,7 +109,9 @@ export function getInitialGameState(metadata: GameMetadata): GameState {
     discardClueTokenValue,
     suitCompleteClueTokenValue,
     currentClues,
-    stackSizes: variant.suits.map((_suit, index) => getStackSize(variant, index)),
+    stackSizes: variant.suits.map((_suit, index) =>
+      getStackSize(variant, index),
+    ),
     cluePlayPositions: getExpertCluePlayPositions(variant),
   });
   const cluesStillUsable = roundCluesStillUsable(cluesStillUsableNotRounded);

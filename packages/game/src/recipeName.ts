@@ -45,7 +45,13 @@ export const RECIPE_FLAG_NAMES = Object.fromEntries(
 
 const NORMAL_SUITS = new ReadonlySet<string>(NORMAL_SUIT_IDS);
 
-const DUAL_COLOR_FIVE = ["peach", "lime", "cyan", "indigo", "cardinal"] as const;
+const DUAL_COLOR_FIVE = [
+  "peach",
+  "lime",
+  "cyan",
+  "indigo",
+  "cardinal",
+] as const;
 
 const SET_SUIT_IDS = new ReadonlySet<string>(
   SUIT_SETS.flatMap(([, ids]) => ids),

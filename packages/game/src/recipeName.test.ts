@@ -218,7 +218,7 @@ describe("getRecipeName", () => {
   });
 
   test("names a dark suit of a suit set by itself", () => {
-    expect(getRecipeName("peach-cardinal-lime-cyan-indigo-pi.dark")).toBe(
+    expect(getRecipeName("peach-lime-cyan-indigo-cardinal-pi.dark")).toBe(
       "Dual-Color & Dark Pink (6 Suits)",
     );
     expect(

@@ -1,7 +1,8 @@
 import { getCardBackgroundCss } from "@hanabi-live/client-core/cardArt/suitGradient.ts";
-import { useAppSelector } from "@hanabi-live/client-core/store.ts";
 import { tooltipRef } from "@hanabi-live/client-core/tooltipRef.ts";
 import { useWindowSize } from "@hanabi-live/client-core/useWindowSize.ts";
+// Load the game slice augmentation for the shared card component without starting the game.
+
 import { CardFace } from "@hanabi-live/client-game/newUi/Card.tsx";
 import type { ExpertCard, SuitIndex } from "@hanabi-live/game";
 import {
@@ -56,12 +57,6 @@ export function ExpertBuilder({
   const [suitCardWidth, setSuitCardWidth] = useState<number>();
   const mobile = windowSize.width <= MOBILE_EDITOR_MAX_WIDTH;
   const cardWidth = mobile ? (suitCardWidth ?? CARD_WIDTH) : CARD_WIDTH;
-  const colorblindMode = useAppSelector(
-    (state) => state.session.settings.colorblindMode,
-  );
-  const reducedMotion = useAppSelector(
-    (state) => state.session.settings.reducedMotion,
-  );
   const [selectedId, setSelectedId] = useState<string>();
   const [picker, setPicker] = useState<"add" | "appearance">();
   const [rankPreview, setRankPreview] = useState<BuilderDragPreview>();
@@ -246,9 +241,7 @@ export function ExpertBuilder({
                     )}
                   >
                     <CardFace
-                      colorblindMode={colorblindMode}
                       rank={card.rank}
-                      reducedMotion={reducedMotion}
                       suitIndex={index as SuitIndex}
                       variant={variant}
                       width={cardWidth}

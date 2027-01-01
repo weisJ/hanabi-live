@@ -2,7 +2,6 @@
 // writes its recipe. Every recipe that the server accepts is a variant: the server gives a recipe
 // that the catalog does not have an ID and a name the first time that a table uses it.
 
-import { getRulesProblem } from "./variantBlockReasons.ts";
 import { pluralize } from "@hanabi-live/client-core/utils.ts";
 import type {
   BasicRank,
@@ -10,12 +9,12 @@ import type {
   ClueRank,
   ExpertCard,
   ExpertRules,
-  Rank,
   RankModifier,
   RecipeFlag,
   RecipeSuit,
   Suit,
   SuitFlag,
+  SuitIndex,
   Variant,
 } from "@hanabi-live/game";
 import {
@@ -25,25 +24,21 @@ import {
   DARK_SUIT_KEY_SUFFIX,
   DEFAULT_CARD_RANKS,
   DEFAULT_VARIANT_ID,
+  doesCardMatchClueColor,
+  doesCardMatchClueRank,
   EVEN_RANK_CLUE,
   formatRecipe,
   getKeyRecipeSuit,
   getLightSuitKey,
+  getNumCopiesOfCard,
   getRecipeSuitKey,
   getRecipeSuitNames,
   getSuitsById,
   isDarkSuitKey,
-  getTotalCardsInDeck,
-  doesCardMatchClueColor,
-  doesCardMatchClueRank,
-  getNumCopiesOfCard,
-  MIN_CARDS_DEALT,
-  isCardTouchedByClueColor,
-  isCardTouchedByClueRank,
-  MAX_CLUES,
   MAX_DECK_SIZE,
   MAX_RANK,
   MAX_SUITS,
+  MIN_CARDS_DEALT,
   NORMAL_SUIT_IDS,
   normalizeExpertRules,
   ODD_RANK_CLUE,
@@ -61,6 +56,7 @@ import {
 } from "@hanabi-live/game";
 import { ReadonlySet } from "complete-common";
 import type { z } from "zod";
+import { getRulesProblem } from "./variantBlockReasons.ts";
 import {
   describeSuit,
   FLAGS,
@@ -350,7 +346,7 @@ export function getRecipeDescription(recipe: string): readonly string[] {
 }
 
 function getSuitGroup(id: string, suit: Suit): SuitGroup {
-  if (NORMAL_SUITS.has(id)) return "normal";
+  if (NORMAL_SUITS.has(id)) {return "normal";}
   if (isDarkSuitKey(id)) {
     return "dark";
   }
@@ -609,11 +605,15 @@ export function getNoRoomReason(
 /** Adds or removes exactly the selected suit, without automatically replacing other suits. */
 export function toggleSuit(choice: Choice, id: string): Choice {
   const present = choice.suits.some((suit) => getRecipeSuitKey(suit) === id);
-  if (!present && getNoRoomReason(choice, id) !== undefined) return choice;
+  if (!present && getNoRoomReason(choice, id) !== undefined) {return choice;}
   const suits = present
     ? choice.suits.filter((suit) => getRecipeSuitKey(suit) !== id)
     : [...choice.suits, getKeyRecipeSuit(id)];
-  return { ...choice, suits, numSuits: suits.length };
+  return {
+    ...choice,
+    suits,
+    numSuits: suits.length,
+  };
 }
 
 /** The version of a suit that the deck has and the player picked, such as "ra.dark" for "ra". */
@@ -760,7 +760,10 @@ export function getRulesVariant(choice: Choice): Variant {
       suits: getRecipeSuitNames(choice.suits),
       // A variant without color clues has no clue colors.
       clueColors: flags.has("cm") ? [] : choice.expert?.clueColors,
-      clueRanks: flags.has("nm") || flags.has("syn") ? [] : (choice.expert?.clueRanks ?? getClueRanks(choice)),
+      clueRanks:
+        flags.has("nm") || flags.has("syn")
+          ? []
+          : (choice.expert?.clueRanks ?? getClueRanks(choice)),
       stackSize: stackRanks.at(-1),
       specialRanks: getSpecialRanks(choice, stackRanks),
       criticalRanks: stackRanks.filter((rank) =>
@@ -920,7 +923,10 @@ export function getRecipeDeckSuits(recipe: string): readonly Suit[] {
  * since the server decides them.
  */
 export function getDeckVariant(choice: Choice, name: string): Variant {
-  if (choice.expert !== undefined) return {...getRulesVariant(choice),name};
+  if (choice.expert !== undefined) {return {
+    ...getRulesVariant(choice),
+    name,
+  };}
   // The variant has no ID until the server creates it. Nothing reads the ID of this one.
   return createSuitsVariant(
     choice.suits,
@@ -1247,7 +1253,10 @@ export function getNormalChoice(choice: Choice): {
     const candidates: Choice[] = [];
     for (const suit of best.suits) {
       const id = getRecipeSuitKey(suit);
-      candidates.push(toggleInverted(best, id), toggleReversed(best, id));
+      candidates.push(
+        toggleSuitFlag(best, id, "inv"),
+        toggleSuitFlag(best, id, "rev"),
+      );
     }
     for (const rank of DEFAULT_CARD_RANKS) {
       for (const code of [

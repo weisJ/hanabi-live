@@ -255,7 +255,9 @@ function setScoreStats(
     discardClueTokenValue,
     suitCompleteClueTokenValue,
     currentClues: unadjustedClueTokens,
-    stackSizes: variant.suits.map((_suit, index) => getStackSize(variant, index)),
+    stackSizes: variant.suits.map((_suit, index) =>
+      getStackSize(variant, index),
+    ),
     cluePlayPositions: getExpertCluePlayPositions(variant),
   });
   statsState.cluesStillUsable = roundCluesStillUsable(

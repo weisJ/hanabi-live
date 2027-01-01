@@ -43,6 +43,8 @@ const { GameScreen } = await import("./GameScreen.tsx");
 const { initializeHypotheticalState } = await import("../hypotheticalState.ts");
 
 beforeAll(() => {
+  // The DOM tests check card placement, not canvas pixels.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   stubResizeObserver();
   vi.stubGlobal(
     "matchMedia",

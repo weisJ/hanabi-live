@@ -118,6 +118,8 @@ function showPage() {
 }
 
 beforeEach(() => {
+  // These DOM tests do not check canvas pixels; jsdom does not implement Path2D.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   stubResizeObserver();
   fakeConnection(send);
   store.dispatch(usernameChanged("Alice"));

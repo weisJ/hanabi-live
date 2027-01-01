@@ -262,7 +262,10 @@ pub(crate) fn catalog_entry(
         "The variant of recipe \"{recipe}\" has no name."
     );
     if parsed.expert.is_some() {
-        ensure!(!has(RecipeFlag::Sudoku) && !has(RecipeFlag::UpOrDown), "Expert decks cannot use Sudoku or Up or Down.");
+        ensure!(
+            !has(RecipeFlag::Sudoku) && !has(RecipeFlag::UpOrDown),
+            "Expert decks cannot use Sudoku or Up or Down."
+        );
     }
     let expert = parsed.expert.clone();
     let entry = CatalogVariant {
@@ -270,8 +273,38 @@ pub(crate) fn catalog_entry(
         recipe: recipe.to_owned(),
         name: name.to_owned(),
         suits: names,
-        clue_colors: if has(RecipeFlag::ColorMute) { Some(Vec::new()) } else { expert.as_ref().map(|rules| rules.suits.iter().flat_map(|suit| &suit.cards).filter(|card| card.copies > 0).flat_map(|card| card.clue_colors.iter().cloned()).collect::<BTreeSet<_>>().into_iter().collect()) },
-        clue_ranks: if has(RecipeFlag::NumberMute) || has(RecipeFlag::Synesthesia) { Some(Vec::new()) } else if let Some(rules) = &expert { Some(rules.suits.iter().flat_map(|suit| &suit.cards).filter(|card| card.copies > 0).flat_map(|card| card.clue_ranks.iter().copied()).collect::<BTreeSet<_>>().into_iter().collect()) } else { clue_ranks },
+        clue_colors: if has(RecipeFlag::ColorMute) {
+            Some(Vec::new())
+        } else {
+            expert.as_ref().map(|rules| {
+                rules
+                    .suits
+                    .iter()
+                    .flat_map(|suit| &suit.cards)
+                    .filter(|card| card.copies > 0)
+                    .flat_map(|card| card.clue_colors.iter().cloned())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect()
+            })
+        },
+        clue_ranks: if has(RecipeFlag::NumberMute) || has(RecipeFlag::Synesthesia) {
+            Some(Vec::new())
+        } else if let Some(rules) = &expert {
+            Some(
+                rules
+                    .suits
+                    .iter()
+                    .flat_map(|suit| &suit.cards)
+                    .filter(|card| card.copies > 0)
+                    .flat_map(|card| card.clue_ranks.iter().copied())
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .collect(),
+            )
+        } else {
+            clue_ranks
+        },
         expert,
         stack_size,
         special_ranks,
@@ -464,7 +497,8 @@ pub(crate) fn check_rules(
             "Alternating Clues needs color clues and rank clues",
         ),
         (
-            (variant.has(RecipeFlag::Funnels) || variant.has(RecipeFlag::Chimneys)) && (variant.has(RecipeFlag::OddsAndEvens) || has_rank_clue_rule),
+            (variant.has(RecipeFlag::Funnels) || variant.has(RecipeFlag::Chimneys))
+                && (variant.has(RecipeFlag::OddsAndEvens) || has_rank_clue_rule),
             "Funnels and Chimneys decide which cards a rank clue touches, so no other rule may",
         ),
     ] {

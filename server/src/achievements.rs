@@ -603,7 +603,10 @@ impl QueryRows {
         let (variants, players): (Vec<(i32, i16)>, i16) = match games {
             Games::Variant(recipe) => (find(recipe)?.into_iter().collect(), 0),
             Games::EitherVariant(recipes) => (
-                recipes.into_iter().filter_map(|recipe| find(recipe).transpose()).collect::<Result<_>>()?,
+                recipes
+                    .into_iter()
+                    .filter_map(|recipe| find(recipe).transpose())
+                    .collect::<Result<_>>()?,
                 0,
             ),
             Games::Players(players) => (max_scores()?, i16::from(players)),

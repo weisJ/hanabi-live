@@ -1,6 +1,6 @@
 import {
-  getCardCornerRadius,
   CARD_HEIGHT_PER_WIDTH,
+  getCardCornerRadius,
 } from "@hanabi-live/client-core/cardArt/constants.ts";
 import { Pip } from "@hanabi-live/client-core/cardArt/Pip.tsx";
 import { getCardBackgroundCss } from "@hanabi-live/client-core/cardArt/suitGradient.ts";
@@ -70,7 +70,7 @@ export function SuitFace({
       style={{
         width: cardWidth,
         height: cardWidth * CARD_HEIGHT_PER_WIDTH,
-        borderRadius: cardWidth * getCardCornerRadius,
+        borderRadius: getCardCornerRadius(cardWidth),
         background: getCardBackgroundCss(suit),
       }}
     >
@@ -264,7 +264,7 @@ export function BuilderDragCard({
         }}
         ref={buttonRef}
         style={{
-          borderRadius: cardWidth * getCardCornerRadius,
+          borderRadius: getCardCornerRadius(cardWidth),
           transform: `translate(${(offset ?? previewOffset)?.x ?? 0}px, ${(offset ?? previewOffset)?.y ?? 0}px)`,
         }}
         type="button"

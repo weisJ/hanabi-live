@@ -490,7 +490,8 @@ export function CardFace({
   const colorblindMode = useColorblindMode();
   const suit = suitIndex === undefined ? undefined : variant.suits[suitIndex];
   const faceColors = getFaceColors(variant, suit, rank, colorblindMode);
-  const cornerColors = suit === undefined ? [] : getCardCornerColors(variant, suit, rank);
+  const cornerColors =
+    suit === undefined ? [] : getCardCornerColors(variant, suit, rank);
   // A card of known rank and unknown suit shows a question mark for its suit, as on the classic
   // screen.
   let suitLetter: string | undefined;

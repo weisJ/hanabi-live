@@ -8,7 +8,7 @@ import {
   getVariantByRecipe,
 } from "@hanabi-live/game";
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { StoreProvider } from "../test/StoreProvider.tsx";
 import { stubAnimate } from "../test/stubAnimate.ts";
 import type { CardNotes } from "./CardNote.tsx";
@@ -66,7 +66,14 @@ function pile(
   );
 }
 
-afterEach(cleanup);
+// The DOM tests check card placement, not canvas pixels.
+beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("DiscardPile", () => {
   test("the pile pulses when the team gets to max clues", () => {

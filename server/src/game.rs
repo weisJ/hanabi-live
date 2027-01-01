@@ -378,7 +378,7 @@ mod tests {
             }),
         )?;
         let restored: Game = serde_json::from_value(serde_json::to_value(&game)?)?;
-        assert_eq!(restored.state(), game.state());
+        assert_eq!(restored.state, game.state);
         let replay = Game::replay(
             GameSetup {
                 interpretation: hanabi_engine::Interpretation::Recorded,
@@ -394,7 +394,7 @@ mod tests {
         assert_eq!(replay.options.variant()?.suits[0].name, "Yellow");
         assert_eq!(standard_deck(old_seed)?, old_deck);
         let restored_old: Game = serde_json::from_value(saved_old)?;
-        assert_eq!(restored_old.state(), old_game.state());
+        assert_eq!(restored_old.state, old_game.state);
         assert_eq!(restored_old.options.variant()?.name, "No Variant");
         Ok(())
     }
